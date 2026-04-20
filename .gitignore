@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+ENV/
+
+# IDEs & Tools
+.vscode/
+.idea/
+.claude/
+*.swp
+*.swo
+*~
+
+# Dossier de sortie généré automatiquement (scripts .ps1 produits par le tool)
+output_remediations/
+
+# Exports SIEM réels potentiellement sensibles — ne pas committer
+# Seul le jeu de test anonymisé (vulnerabilities.csv) est tracké
+export_*.csv
+siem_*.csv
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

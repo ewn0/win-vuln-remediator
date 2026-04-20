@@ -1,0 +1,9 @@
+company_name;agent_name;title;description;severity;detection_time;external_references
+ACME;PC-COMPTA01;PrintNightmare - Spooler Service Enabled;Le service Print Spooler est actif et expose la machine à une élévation de privilèges;Critical;2024-01-15T08:32:00;CVE-2021-34527
+ACME;PC-RH02;PrintNightmare - Spooler Service Enabled;Le service Print Spooler est actif et expose la machine à une élévation de privilèges;Critical;2024-01-15T09:14:00;CVE-2021-34527
+ACME;SRV-FILE01;SMBv1 Protocol Enabled;Le protocole SMBv1 est activé et expose la machine aux attaques de type EternalBlue;High;2024-01-15T10:05:00;CVE-2017-0144
+ACME;PC-DEV03;Google Chrome Outdated;Version de Chrome antérieure à la dernière version stable (122.0);Medium;2024-01-16T11:20:00;CVE-2024-0517
+ACME;PC-COMPTA01;SMBv1 Protocol Enabled;Le protocole SMBv1 est activé et expose la machine aux attaques de type EternalBlue;High;2024-01-15T10:05:00;CVE-2017-0144
+ACME;SRV-DC01;LLMNR Protocol Enabled;Le protocole LLMNR est actif et permet des attaques de type Responder (MITM);High;2024-01-16T14:00:00;
+ACME;PC-DEV03;PrintNightmare - Spooler Service Enabled;Le service Print Spooler est actif et expose la machine à une élévation de privilèges;Critical;2024-01-15T08:32:00;CVE-2021-34527
+ACME;PC-STAGE01;FooBananaVuln - Unknown Zero Day;Vulnérabilité inconnue détectée par le SIEM;Critical;2024-01-17T07:00:00;CVE-9999-9999
