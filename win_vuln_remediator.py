@@ -226,6 +226,85 @@ KNOWLEDGE_BASE: Dict[str, Dict] = {
         "type": "winrm",
         "payload": 'winget upgrade --id Famatech.AdvancedIPScanner --silent --accept-source-agreements --accept-package-agreements',
     },
+
+    # ------------------------------------------------------------------
+    # Mises à jour logicielles supplémentaires (winget)
+    # ------------------------------------------------------------------
+    "Adobe Acrobat": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id Adobe.Acrobat.Reader.64-bit --silent --accept-source-agreements --accept-package-agreements',
+    },
+    "Git": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id Git.Git --silent --accept-source-agreements --accept-package-agreements',
+    },
+    "Node": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id OpenJS.NodeJS.LTS --silent --accept-source-agreements --accept-package-agreements',
+    },
+    "curl": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id cURL.cURL --silent --accept-source-agreements --accept-package-agreements',
+    },
+    "Java": {
+        "type": "winrm",
+        "payload": """\
+    # Remédiation Java obsolète — mise à jour vers Eclipse Temurin LTS (OpenJDK)
+    # Détecte Oracle JDK et Eclipse Temurin, met à jour les deux si présents
+    $javaPackages = @(
+        "EclipseAdoptium.Temurin.21.JDK",
+        "EclipseAdoptium.Temurin.17.JDK",
+        "Oracle.JDK.21",
+        "Oracle.JDK.17"
+    )
+    foreach ($pkg in $javaPackages) {
+        $installed = winget list --id $pkg --accept-source-agreements 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            winget upgrade --id $pkg --silent --accept-source-agreements --accept-package-agreements
+            Write-Host "[OK] $pkg mis à jour sur $env:COMPUTERNAME" -ForegroundColor Green
+        }
+    }""",
+    },
+
+    # ------------------------------------------------------------------
+    # TYPE gpo — Windows Update (couvre CVEs Kernel, RDP, HTTP.sys, etc.)
+    # ------------------------------------------------------------------
+    "Windows": {
+        "type": "gpo",
+        "payload": (
+            "Appliquer les mises à jour Windows manquantes via WSUS / Windows Update :\n"
+            "\n"
+            "  [Option A — Forcer Windows Update via GPO]\n"
+            "    Chemin  : Config. Ordinateur > Stratégies > Modèles d'admin.\n"
+            "              > Composants Windows > Windows Update\n"
+            "    Paramètre : Configurer les mises à jour automatiques\n"
+            "    Valeur  : Activé — Option 4 (Télécharger et planifier l'installation)\n"
+            "\n"
+            "  [Option B — Déclenchement immédiat via WinRM (hors heures ouvrées)]\n"
+            "    Invoke-Command -ComputerName $Cibles -ScriptBlock {\n"
+            "        Install-Module PSWindowsUpdate -Force -Scope CurrentUser\n"
+            "        Get-WindowsUpdate -Install -AcceptAll -AutoReboot\n"
+            "    }\n"
+            "\n"
+            "  ATTENTION : l'option B peut déclencher un redémarrage automatique.\n"
+            "  Planifier en dehors des heures de production."
+        ),
+    },
+    ".NET": {
+        "type": "gpo",
+        "payload": (
+            "Appliquer les correctifs .NET via Windows Update :\n"
+            "\n"
+            "  Les mises à jour .NET Framework et .NET Runtime sont distribuées\n"
+            "  via Windows Update / WSUS — aucune action applicative spécifique.\n"
+            "\n"
+            "  [Vérification de la version installée]\n"
+            "    Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\NET Framework Setup\\NDP' -Recurse\n"
+            "      | Get-ItemProperty -Name Version -ErrorAction SilentlyContinue\n"
+            "\n"
+            "  Appliquer la même GPO Windows Update que pour les CVEs Windows Kernel."
+        ),
+    },
 }
 
 # ---------------------------------------------------------------------------
