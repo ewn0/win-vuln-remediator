@@ -181,6 +181,51 @@ KNOWLEDGE_BASE: Dict[str, Dict] = {
             "  Redémarrage ou déconnexion/reconnexion requis."
         ),
     },
+    # --- Nouvelles règles ajoutées pour le débug ---
+    "7-Zip": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id 7zip.7zip --silent --accept-source-agreements',
+    },
+    "OpenVPN": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id OpenVPNTechnologies.OpenVPN --silent --accept-source-agreements',
+    },
+    "VLC": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id VideoLAN.VLC --silent --accept-source-agreements',
+    },
+    "Edge": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id Microsoft.Edge --silent --accept-source-agreements',
+    },
+    "Secure Boot": {
+        "type": "gpo",
+        "payload": "Activer le Secure Boot dans le BIOS/UEFI et vérifier la configuration 'Secure Boot State' dans MSInfo32.",
+    },
+    "Firefox": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id Mozilla.Firefox --silent --accept-source-agreements --accept-package-agreements',
+    },
+    "Thunderbird": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id Mozilla.Thunderbird --silent --accept-source-agreements --accept-package-agreements',
+    },
+    "TeamViewer": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id TeamViewer.TeamViewer --silent --accept-source-agreements --accept-package-agreements',
+    },
+    "WinRAR": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id RARLab.WinRAR --silent --accept-source-agreements --accept-package-agreements',
+    },
+    "LibreOffice": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id TheDocumentFoundation.LibreOffice --silent --accept-source-agreements --accept-package-agreements',
+    },
+    "Advanced IP Scanner": {
+        "type": "winrm",
+        "payload": 'winget upgrade --id Famatech.AdvancedIPScanner --silent --accept-source-agreements --accept-package-agreements',
+    },
 }
 
 # ---------------------------------------------------------------------------
@@ -212,14 +257,15 @@ def normaliser_nom_fichier(texte: str) -> str:
     return "".join(c if c.isalnum() else "_" for c in texte).lower()
 
 
-def trouver_remediation(titre: str) -> Tuple[Optional[str], Optional[Dict]]:
+def trouver_remediation(titre: str, cve: str = "") -> Tuple[Optional[str], Optional[Dict]]:
     """
-    Cherche dans la KB la remédiation dont la clé est contenue dans le titre.
+    Cherche dans la KB la remédiation dont la clé est contenue dans le titre ou le CVE.
     Retourne (clé_kb, remédiation) ou (None, None) si non répertoriée.
     """
-    titre_lower = titre.lower()
+    # On cherche dans une chaîne combinée pour plus de flexibilité
+    recherche = f"{titre} {cve}".lower()
     for cle, remediation in KNOWLEDGE_BASE.items():
-        if cle.lower() in titre_lower:
+        if cle.lower() in recherche:
             return cle, remediation
     return None, None
 
@@ -256,63 +302,86 @@ class VulnRemediator:
     # ------------------------------------------------------------------
 
     def parser_csv(self) -> None:
-        """Lit le fichier CSV (délimiteur ';'), valide les colonnes, et regroupe par vulnérabilité."""
+        """Lit le fichier CSV avec gestion d'encodage robuste et fallback sur la description."""
         if not os.path.isfile(self.chemin_csv):
             logger.error(f"Fichier introuvable : '{self.chemin_csv}'")
             sys.exit(1)
 
-        try:
-            with open(self.chemin_csv, encoding=CSV_ENCODING, newline="") as fh:
-                lecteur = csv.DictReader(fh, delimiter=CSV_DELIMITER)
+        # Liste des encodages à tester (Excel utilise souvent utf-8-sig ou cp1252)
+        encodings_to_try = ["utf-8-sig", "utf-8", "iso-8859-1", "cp1252"]
+        success = False
 
-                # Nettoyage des noms de colonnes (espaces résiduels autour du délimiteur)
-                if lecteur.fieldnames:
-                    lecteur.fieldnames = [c.strip() for c in lecteur.fieldnames]
-
-                # Validation de la présence des colonnes indispensables
-                colonnes_presentes = set(lecteur.fieldnames or [])
-                colonnes_manquantes = REQUIRED_COLUMNS - colonnes_presentes
-                if colonnes_manquantes:
-                    logger.error(
-                        f"Colonnes manquantes dans le CSV : {colonnes_manquantes}\n"
-                        f"Colonnes trouvées : {colonnes_presentes}\n"
-                        f"Délimiteur utilisé : '{CSV_DELIMITER}'"
-                    )
-                    sys.exit(1)
-
-                nb_lignes = 0
-                for num_ligne, ligne in enumerate(lecteur, start=2):
-                    machine  = (ligne.get(COL_MACHINE,  "") or "").strip()
-                    titre    = (ligne.get(COL_TITLE,    "") or "").strip()
-                    cve      = (ligne.get(COL_CVE,      "") or "").strip()
-                    severity = (ligne.get(COL_SEVERITY, "") or "Unknown").strip()
-
-                    # Ignorer les lignes incomplètes
-                    if not machine or not titre:
-                        logger.warning(
-                            f"Ligne {num_ligne} ignorée (agent_name ou title vide) : {dict(ligne)}"
-                        )
+        for enc in encodings_to_try:
+            try:
+                with open(self.chemin_csv, encoding=enc, newline="") as fh:
+                    # On teste la lecture d'un bloc pour valider l'encodage
+                    try:
+                        fh.read(4096)
+                        fh.seek(0)
+                    except UnicodeDecodeError:
                         continue
 
-                    # Regroupement par titre de vulnérabilité
-                    groupe = self.groupes[titre]
-                    if machine not in groupe["machines"]:
-                        groupe["machines"].append(machine)
-                    # CVE et sévérité prises de la première occurrence valide
-                    if not groupe["cve"]:
-                        groupe["cve"] = cve
-                    if groupe["severity"] == "Unknown":
-                        groupe["severity"] = severity
+                    lecteur = csv.DictReader(fh, delimiter=CSV_DELIMITER)
+                    
+                    # Nettoyage des noms de colonnes
+                    if lecteur.fieldnames:
+                        lecteur.fieldnames = [c.strip() for c in lecteur.fieldnames]
+                    else:
+                        continue
 
-                    nb_lignes += 1
+                    # Validation de la présence des colonnes indispensables
+                    colonnes_presentes = set(lecteur.fieldnames or [])
+                    colonnes_manquantes = REQUIRED_COLUMNS - colonnes_presentes
+                    if colonnes_manquantes:
+                        # Si les colonnes manquent, c'est peut-être le mauvais encodage qui foire le header
+                        continue
 
-        except csv.Error as exc:
-            logger.error(f"Erreur de parsing CSV : {exc}")
-            sys.exit(1)
-        except UnicodeDecodeError:
+                    nb_lignes = 0
+                    for num_ligne, ligne in enumerate(lecteur, start=2):
+                        machine  = (ligne.get(COL_MACHINE,  "") or "").strip()
+                        titre    = (ligne.get(COL_TITLE,    "") or "").strip()
+                        cve      = (ligne.get(COL_CVE,      "") or "").strip()
+                        severity = (ligne.get(COL_SEVERITY, "") or "Unknown").strip()
+
+                        # FALLBACK : Si le titre est vide, on utilise le début de la description
+                        if not titre:
+                            desc = (ligne.get(COL_DESC, "") or "").strip()
+                            if desc:
+                                # Nettoyage : on prend la première phrase ou les 100 premiers caractères
+                                titre = desc.split('\n')[0].split('. ')[0][:100].strip()
+                                if not titre: titre = "Vulnérabilité sans titre"
+
+                        # Ignorer les lignes vraiment vides (pas de machine ou pas de titre/desc)
+                        if not machine or not titre:
+                            continue
+
+                        # Regroupement par titre de vulnérabilité
+                        groupe = self.groupes[titre]
+                        if machine not in groupe["machines"]:
+                            groupe["machines"].append(machine)
+                        
+                        # CVE et sévérité prises de la première occurrence valide
+                        if not groupe["cve"] or groupe["cve"] == "N/A":
+                            groupe["cve"] = cve
+                        if groupe["severity"] == "Unknown":
+                            groupe["severity"] = severity
+
+                        nb_lignes += 1
+                    
+                    success = True
+                    logger.info(f"Fichier lu avec succès (encodage : {enc})")
+                    break
+            except Exception as e:
+                logger.debug(f"Échec avec l'encodage {enc} : {e}")
+                continue
+
+        if not success:
             logger.error(
-                f"Impossible de lire '{self.chemin_csv}' en {CSV_ENCODING}. "
-                "Vérifiez l'encodage du fichier (attendu : UTF-8 ou UTF-8 BOM)."
+                f"Impossible de lire '{self.chemin_csv}'.\n"
+                "Assurez-vous que :\n"
+                "1. Le fichier est un CSV valide.\n"
+                f"2. Le séparateur est bien le point-virgule ('{CSV_DELIMITER}').\n"
+                f"3. Les colonnes {REQUIRED_COLUMNS} sont présentes."
             )
             sys.exit(1)
 
@@ -408,37 +477,31 @@ class VulnRemediator:
     # Dispatch par vulnérabilité
     # ------------------------------------------------------------------
 
-    def traiter_vulnerabilite(self, titre: str, info: Dict) -> None:
-        """
-        Recherche la remédiation dans la KB et dispatche selon le type
-        ('winrm' → génère un .ps1 / 'gpo' → alerte console).
-        Avertit si la vulnérabilité n'est pas répertoriée.
-        """
-        machines = info["machines"]
-        cve = info["cve"]
-        severity = info["severity"]
-
-        cle_kb, remediation = trouver_remediation(titre)
-
-        if remediation is None:
-            logger.warning(
-                f"[NON RÉPERTORIÉE] '{titre}' ({cve or 'pas de CVE'}) — "
-                f"{len(machines)} machine(s) impactée(s) : {', '.join(machines)}. "
-                "Aucune remédiation automatique disponible dans la KB."
-            )
+    def _ecrire_rapport_non_couverts(
+        self, non_couverts: List[Dict]
+    ) -> None:
+        """Écrit un CSV listant toutes les vulnérabilités sans remédiation KB."""
+        if not non_couverts:
             return
-
-        type_action = remediation["type"]
-        payload = remediation["payload"]
-
-        if type_action == "winrm":
-            self.generer_script_ps1(titre, cle_kb, payload, machines, cve)
-        elif type_action == "gpo":
-            self.afficher_alerte_gpo(titre, cle_kb, payload, machines, cve, severity)
-        else:
-            logger.error(
-                f"Type d'action inconnu '{type_action}' pour '{titre}' dans la KB."
+        chemin = os.path.join(OUTPUT_DIR, "unmatched_vulnerabilities.csv")
+        with open(chemin, "w", encoding="utf-8-sig", newline="") as fh:
+            writer = csv.DictWriter(
+                fh,
+                fieldnames=["titre", "cve", "severity", "nb_machines", "machines"],
+                delimiter=";",
             )
+            writer.writeheader()
+            for item in sorted(non_couverts, key=lambda x: x["titre"]):
+                writer.writerow({
+                    "titre": item["titre"],
+                    "cve": item["cve"],
+                    "severity": item["severity"],
+                    "nb_machines": len(item["machines"]),
+                    "machines": ", ".join(item["machines"]),
+                })
+        logger.info(
+            f"[RAPPORT] {len(non_couverts)} vulnérabilité(s) non couvertes → {chemin}"
+        )
 
     # ------------------------------------------------------------------
     # Point d'entrée
@@ -454,10 +517,60 @@ class VulnRemediator:
             return
 
         logger.info(f"--- Traitement de {len(self.groupes)} vulnérabilité(s) ---")
-        for titre in sorted(self.groupes):
-            self.traiter_vulnerabilite(titre, self.groupes[titre])
 
-        logger.info(f"=== Traitement terminé. Livrables dans : '{OUTPUT_DIR}/' ===")
+        # Passe 1 : agréger les machines par clé KB pour éviter les écrasements
+        # (plusieurs titres distincts peuvent mapper sur la même clé KB)
+        agregats: Dict[str, Dict] = {}   # cle_kb → {remediation, machines, cve, severity, titre}
+        non_couverts: List[Dict] = []
+
+        for titre, info in self.groupes.items():
+            cle_kb, remediation = trouver_remediation(titre, info["cve"])
+            if remediation is None:
+                non_couverts.append({
+                    "titre": titre,
+                    "cve": info["cve"],
+                    "severity": info["severity"],
+                    "machines": info["machines"],
+                })
+                continue
+
+            if cle_kb not in agregats:
+                agregats[cle_kb] = {
+                    "remediation": remediation,
+                    "machines": list(info["machines"]),
+                    "cve": info["cve"],
+                    "severity": info["severity"],
+                    "titre": titre,
+                }
+            else:
+                # Fusionner les machines sans doublon
+                existantes = set(agregats[cle_kb]["machines"])
+                for m in info["machines"]:
+                    if m not in existantes:
+                        agregats[cle_kb]["machines"].append(m)
+                        existantes.add(m)
+
+        # Passe 2 : générer un livrable unique par clé KB
+        for cle_kb, agg in sorted(agregats.items()):
+            remediation = agg["remediation"]
+            machines = agg["machines"]
+            cve = agg["cve"]
+            severity = agg["severity"]
+            titre = agg["titre"]
+
+            if remediation["type"] == "winrm":
+                self.generer_script_ps1(titre, cle_kb, remediation["payload"], machines, cve)
+            elif remediation["type"] == "gpo":
+                self.afficher_alerte_gpo(titre, cle_kb, remediation["payload"], machines, cve, severity)
+            else:
+                logger.error(f"Type d'action inconnu '{remediation['type']}' pour clé KB '{cle_kb}'.")
+
+        self._ecrire_rapport_non_couverts(non_couverts)
+
+        logger.info(
+            f"=== Traitement terminé — {len(agregats)} remédiation(s) générée(s), "
+            f"{len(non_couverts)} non couvertes. Livrables dans : '{OUTPUT_DIR}/' ==="
+        )
 
 
 # ---------------------------------------------------------------------------

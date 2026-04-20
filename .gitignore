@@ -31,6 +31,7 @@ output_remediations/
 # Seul le jeu de test anonymisé (vulnerabilities.csv) est tracké
 export_*.csv
 siem_*.csv
+alertes_*.csv
 
 # Logs
 *.log
