@@ -1,104 +1,132 @@
 # Win-Vuln-Remediator
 
 Outil Blue Team de remédiation automatique des vulnérabilités Windows On-Premise.  
-Parse un export CSV de SIEM, regroupe les machines par vulnérabilité, et génère des **scripts PowerShell WinRM** prêts à l'emploi ou des **recommandations GPO** structurées.
+Parse un export CSV/XLSX de SIEM, regroupe les machines par vulnérabilité, et génère des **scripts PowerShell WinRM** prêts à l'emploi ou des **recommandations GPO** structurées.
 
 ---
 
-## Fonctionnement
+## Interfaces disponibles
+
+| Interface | Fichier | Usage |
+|---|---|---|
+| **Web UI** | `web_ui.html` | Glisser-déposer, résultats visuels, téléchargement ZIP |
+| **CLI** | `win_vuln_remediator.py` | Intégration pipeline / automatisation |
+
+---
+
+## Web UI
+
+Ouvrir `web_ui.html` dans un navigateur (Chrome/Edge recommandé).  
+Aucune installation, aucune dépendance — tout fonctionne en local.
 
 ```
-Export SIEM (CSV)
-      │
-      ▼
-  Parsing & validation des colonnes
-      │
-      ▼
-  Regroupement par vulnérabilité (title)
-      │
-      ├── type winrm ──► output_remediations/remediation_<nom>.ps1
-      │                   (Invoke-Command sur toutes les machines impactées)
-      │
-      └── type gpo   ──► Alerte console avec clés de registre / chemin GPO
+Export SIEM (CSV ou XLSX)
+        │
+        ▼  glisser-déposer
+   ┌────────────┐
+   │  Web UI    │  → stats, cards par vulnérabilité, payload PowerShell
+   └────────────┘
+        │
+        ▼  "Télécharger .zip"
+   remediations_YYYYMMDD.zip
+        ├── winrm/remediation_<vuln>.ps1   (un fichier par vulnérabilité WinRM)
+        ├── gpo/gpo_recommendations.txt    (toutes les actions GPO)
+        └── rapport_synthese.txt           (récapitulatif complet)
 ```
 
 ---
 
-## Prérequis
-
-- Python **3.9+** (bibliothèque standard uniquement, aucune dépendance externe)
-- WinRM activé sur les machines cibles (`Enable-PSRemoting -Force`)
-- Droits d'administrateur de domaine pour exécuter les scripts générés
-
----
-
-## Installation
+## CLI Python
 
 ```bash
-git clone https://github.com/<votre-org>/win-vuln-remediator.git
-cd win-vuln-remediator
-```
-
-Aucune installation supplémentaire requise.
-
----
-
-## Usage
-
-```bash
-# Avec le fichier CSV par défaut (vulnerabilities.csv dans le répertoire courant)
+# Fichier CSV par défaut (vulnerabilities.csv dans le répertoire courant)
 python win_vuln_remediator.py
 
-# Avec un chemin explicite
+# Chemin explicite
 python win_vuln_remediator.py /chemin/vers/export_siem.csv
+
+# Options
+python win_vuln_remediator.py export.csv --output ./scripts --min-severity high
+python win_vuln_remediator.py --list-kb          # lister les entrées KB
+python win_vuln_remediator.py export.csv --dry-run  # simulation sans écriture
 ```
 
-Les scripts `.ps1` sont générés dans le dossier `output_remediations/`.
+Les scripts `.ps1` sont générés dans `output_remediations/` (ou `--output`).
+
+**Prérequis CLI** : Python 3.9+, aucune dépendance externe.
 
 ---
 
-## Format CSV attendu
+## Utiliser les scripts générés
 
-Délimiteur : **point-virgule (`;`)**  
-Encodage   : **UTF-8** ou **UTF-8 BOM** (compatible exports Excel)
+### Scripts WinRM (`.ps1`)
 
-| Colonne | Description | Obligatoire |
-|---|---|---|
-| `company_name` | Nom de l'entreprise / tenant | non |
-| `agent_name` | Hostname de la machine Windows | **oui** |
-| `title` | Titre de la vulnérabilité (clé de matching KB) | **oui** |
-| `description` | Description longue | non |
-| `severity` | Critical / High / Medium / Low | non |
-| `detection_time` | Horodatage de la détection | non |
-| `external_references` | CVE ou référence externe | **oui** |
+À exécuter depuis un **poste d'administration** avec droits Domain Admin.  
+WinRM doit être activé sur les machines cibles.
 
-Exemple de ligne :
+```powershell
+# Activer WinRM sur les cibles (si pas déjà fait, via GPO ou manuellement)
+Enable-PSRemoting -Force
+
+# Lancer le script généré
+.\winrm\remediation_printnightmare.ps1
 ```
-ACME;PC-COMPTA01;PrintNightmare - Spooler Service Enabled;Le service Spooler est actif;Critical;2024-01-15T08:32:00;CVE-2021-34527
-```
+
+Le script se connecte à chaque machine de la liste via `Invoke-Command` et applique le correctif.
+
+### Recommandations GPO (`.txt`)
+
+Fichier texte à appliquer **manuellement** via :
+- `gpedit.msc` / GPMC (Group Policy Management Console)
+- Modification directe du registre (`regedit`, `reg add`, `Set-ItemProperty`)
+- Déploiement SCCM / Intune
 
 ---
 
-## Base de connaissance (Knowledge Base)
+## Format d'entrée
 
-La KB est un dictionnaire Python dans `win_vuln_remediator.py` (`KNOWLEDGE_BASE`).  
-Le matching se fait par recherche insensible à la casse de la **clé KB dans le champ `title`**.
+La Web UI et le CLI acceptent les mêmes formats. La détection des colonnes est automatique (insensible à la casse, multi-SIEM).
 
-### Vulnérabilités couvertes
+**Formats** : CSV (délimiteur `;`, `,` ou `Tab`) · XLSX · UTF-8 / UTF-8 BOM / cp1252
 
-| Clé KB | Type | Action |
+**Colonnes reconnues** (noms exacts ou synonymes) :
+
+| Champ logique | Exemples de noms de colonne acceptés | Obligatoire |
 |---|---|---|
-| `PrintNightmare` | winrm | Arrêt + désactivation du service Spooler |
-| `Chrome Outdated` | winrm | `winget upgrade Google.Chrome` silencieux |
-| `Log4Shell` | winrm | Détection des fichiers `log4j*.jar` |
-| `ProxyLogon` | winrm | Détection Exchange + lien vers le patch |
-| `SMBv1` | gpo | Clé registre `LanmanServer\Parameters\SMB1 = 0` |
-| `EternalBlue` | gpo | Même action que SMBv1 + KB patch |
-| `LLMNR` | gpo | Clé registre `EnableMulticast = 0` |
-| `NTLMv1` | gpo | `LmCompatibilityLevel = 5` |
-| `WDigest` | gpo | `UseLogonCredential = 0` |
+| Machine cible | `agent_name`, `hostname`, `host`, `computer`, `asset name`, `dns name`, `netbios` | **oui** |
+| Titre vulnérabilité | `title`, `vulnerability`, `plugin name`, `name`, `software`, `application` | **oui** |
+| CVE | `external_references`, `cve`, `cve id`, `references` | non |
+| Sévérité | `severity`, `risk`, `cvss`, `cvss score`, `criticite` | non |
+| Description | `description`, `synopsis`, `details` | non |
+| Entreprise | `company_name`, `tenant`, `org` | non |
 
-### Ajouter une vulnérabilité
+**Sévérité** : valeurs texte (`Critical`/`High`/`Medium`/`Low`), scores CVSS numériques (0–10), ou échelle Qualys (1–5).
+
+---
+
+## Base de connaissance (102 entrées)
+
+Le matching s'effectue en trois passes sur le champ `title` :
+1. Recherche de la clé KB dans le titre (insensible à la casse, word-boundary)
+2. Si pas de match, recherche dans `titre + CVE`
+3. Si le titre est un CVE ID pur (ex: `CVE-2024-12345`), recherche dans la colonne `description`
+
+### Catégories couvertes
+
+| Catégorie | Entrées | Type |
+|---|---|---|
+| Vulnérabilités critiques Windows | PrintNightmare, Log4Shell, ProxyLogon, BlueKeep, ZeroLogon, EternalBlue, PetitPotam… | winrm / gpo |
+| Protocoles non sécurisés | SMBv1, NTLMv1, LLMNR, WDigest | gpo |
+| Navigateurs | Chrome, Firefox, Edge, Thunderbird | winrm |
+| Applications bureautiques | Adobe Acrobat, LibreOffice, Microsoft Office | winrm / gpo |
+| Outils IT | Git, Node.js, Python, curl, WinSCP, FileZilla, PuTTY, Wireshark | winrm |
+| Messagerie & collaboration | Teams, Zoom, Slack, Skype, Webex | winrm |
+| Utilitaires | WinRAR, 7-Zip, VLC, Notepad++, KeePass, AnyDesk, TeamViewer | winrm |
+| Constructeur / OEM | Dell Command Update, SupportAssist | winrm |
+| Infrastructure | VMware, Citrix, Apache, PostgreSQL, Veeam, OpenSSL | gpo |
+| Windows Update (générique) | Windows, .NET, Active Directory, Hyper-V, DHCP, RDP… | gpo |
+
+### Ajouter une entrée (CLI / Python)
 
 ```python
 KNOWLEDGE_BASE["NomCle"] = {
@@ -106,20 +134,19 @@ KNOWLEDGE_BASE["NomCle"] = {
     "payload": """\
     # Votre bloc PowerShell ici (indenté de 4 espaces)
     Set-ItemProperty -Path "HKLM:\\..." -Name "..." -Value 0
-    Write-Host "[OK] Remédié sur $env:COMPUTERNAME" -ForegroundColor Green""",
+    Write-Host "[OK] Remedie sur $env:COMPUTERNAME" -ForegroundColor Green""",
 }
 ```
 
 ---
 
-## Livrables générés
-
-### Script PowerShell (type `winrm`)
+## Exemple de livrable WinRM
 
 ```powershell
-# Win-Vuln-Remediator — Script généré automatiquement
-# Vulnérabilité : PrintNightmare - Spooler Service Enabled
+# Win-Vuln-Remediator -- Script genere automatiquement
+# Vulnerabilite : PrintNightmare - Spooler Service Enabled
 # CVE           : CVE-2021-34527
+# Severite      : Critical
 # Cibles        : 3 machine(s)
 
 $Cibles = @(
@@ -131,52 +158,11 @@ $Cibles = @(
 $ScriptBlock = {
     Stop-Service -Name Spooler -Force -ErrorAction SilentlyContinue
     Set-Service  -Name Spooler -StartupType Disabled
-    Write-Host "[OK] Service Spooler désactivé sur $env:COMPUTERNAME"
+    Write-Host "[OK] Service Spooler desactive sur $env:COMPUTERNAME" -ForegroundColor Green
 }
 
 Invoke-Command -ComputerName $Cibles -ScriptBlock $ScriptBlock -ErrorAction Continue
 ```
-
-### Alerte console (type `gpo`)
-
-```
-========================================================================
-  [ALERTE GPO] SMBv1 Protocol Enabled
-  CVE          : CVE-2017-0144
-  Sévérité     : High
-  Machines impactées (2) :
-    • SRV-FILE01
-    • PC-COMPTA01
-  Action requise :
-    Clé : HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters
-    DWORD : SMB1 = 0
-========================================================================
-```
-
----
-
-## Configuration
-
-Les constantes en tête de fichier permettent d'adapter le script sans modifier la logique :
-
-| Constante | Valeur par défaut | Rôle |
-|---|---|---|
-| `OUTPUT_DIR` | `output_remediations` | Dossier de sortie des `.ps1` |
-| `CSV_ENCODING` | `utf-8-sig` | Encodage du fichier CSV |
-| `CSV_DELIMITER` | `;` | Séparateur de colonnes |
-
----
-
-## Exemple de test rapide
-
-```bash
-python win_vuln_remediator.py vulnerabilities.csv
-```
-
-Le fichier `vulnerabilities.csv` fourni dans le dépôt contient 8 entrées couvrant :
-- 2 vulnérabilités `winrm` (PrintNightmare, Chrome)
-- 2 vulnérabilités `gpo` (SMBv1, LLMNR)
-- 1 vulnérabilité non répertoriée (avertissement `[NON RÉPERTORIÉE]`)
 
 ---
 
