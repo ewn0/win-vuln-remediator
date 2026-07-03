@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import re
 import sys
 import logging
 import unicodedata
@@ -492,6 +493,7 @@ KNOWLEDGE_BASE: Dict[str, Dict] = {
     "Notepad++":   {"type": "winrm", "payload": 'winget upgrade --id Notepad++.Notepad++ --silent --accept-source-agreements --accept-package-agreements'},
     "Dropbox":     {"type": "winrm", "payload": 'winget upgrade --id Dropbox.Dropbox --silent --accept-source-agreements --accept-package-agreements'},
     "Malwarebytes":{"type": "winrm", "payload": 'winget upgrade --id Malwarebytes.Malwarebytes --silent --accept-source-agreements --accept-package-agreements'},
+    "GIMP":        {"type": "winrm", "payload": 'winget upgrade --id GIMP.GIMP --silent --accept-source-agreements --accept-package-agreements'},
     "Steam":       {"type": "winrm", "payload": STEAM_UPDATE_PAYLOAD},
     "Valve Steam": {"type": "winrm", "payload": STEAM_UPDATE_PAYLOAD},
     "Advanced IP Scanner": {"type": "winrm", "payload": 'winget upgrade --id Famatech.AdvancedIPScanner --silent --accept-source-agreements --accept-package-agreements'},
@@ -538,6 +540,7 @@ KNOWLEDGE_BASE: Dict[str, Dict] = {
 
     # ---- Composants Windows (gpo / WU) ----
     "Windows":                {"type": "gpo", "payload": WINDOWS_UPDATE_PAYLOAD},
+    "ASP.NET":                {"type": "gpo", "payload": WINDOWS_UPDATE_PAYLOAD},
     ".NET":                   {"type": "gpo", "payload": (
         "Appliquer les correctifs .NET via Windows Update :\n"
         "\n"
@@ -619,10 +622,19 @@ def normaliser_nom_fichier(texte: str) -> str:
 
 
 def trouver_remediation(titre: str, cve: str = "") -> Tuple[Optional[str], Optional[Dict]]:
-    recherche = f"{titre} {cve}".lower()
+    # Priorité 1 : match sur le titre seul (évite les faux positifs via les URLs CVE)
+    titre_lower = titre.lower()
     for cle, remediation in KNOWLEDGE_BASE.items():
-        if cle.lower() in recherche:
+        pattern = r"(?<![a-z\d])" + re.escape(cle.lower()) + r"(?![a-z\d])"
+        if re.search(pattern, titre_lower):
             return cle, remediation
+    # Priorité 2 : fallback sur titre + références CVE (pour les clés de type URL)
+    if cve:
+        recherche = f"{titre} {cve}".lower()
+        for cle, remediation in KNOWLEDGE_BASE.items():
+            pattern = r"(?<![a-z\d])" + re.escape(cle.lower()) + r"(?![a-z\d])"
+            if re.search(pattern, recherche):
+                return cle, remediation
     return None, None
 
 

@@ -1,0 +1,792 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Win-Vuln-Remediator</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0b0e14;--s1:#131824;--s2:#1e2536;--s3:#252e40;--bd:#2a3348;
+  --acc:#5b9cf6;--acc2:#3d7de8;--txt:#e6edf3;--mu:#7a8799;
+  --crit:#e5534b;--high:#d29922;--med:#3fb950;--low:#79c0ff;
+  --mono:'Consolas','Monaco','Lucida Console',monospace;
+  --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:var(--sans);font-size:14px;line-height:1.5}
+.shell{min-height:100vh;display:flex;flex-direction:column}
+
+/* HEADER */
+.hd{background:var(--s1);border-bottom:1px solid var(--bd);padding:14px 32px;display:flex;align-items:center;gap:14px;flex-shrink:0}
+.hd-brand{display:flex;align-items:center;gap:10px}
+.hd-logo{width:28px;height:28px;color:var(--acc);flex-shrink:0}
+.hd-title{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--txt)}
+.hd-sub{font-family:var(--mono);font-size:11px;color:var(--mu);margin-top:1px}
+.hd-gap{flex:1}
+.hd-pill{font-family:var(--mono);font-size:10px;font-weight:700;padding:3px 10px;border-radius:3px;background:rgba(91,156,246,.12);color:var(--acc);border:1px solid rgba(91,156,246,.3);letter-spacing:.04em}
+
+/* MAIN */
+main{flex:1;max-width:960px;margin:0 auto;width:100%;padding:32px 16px}
+
+/* DROP ZONE */
+#drop{
+  border:1.5px dashed rgba(91,156,246,.45);border-radius:10px;padding:72px 32px;
+  text-align:center;cursor:pointer;background:var(--s1);
+  transition:border-color .2s,background .2s,transform .15s;
+  position:relative;
+}
+#drop input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;z-index:2}
+#drop:hover,#drop.over{border-color:var(--acc);background:rgba(91,156,246,.06)}
+#drop.over{transform:scale(1.005)}
+.drop-inner{pointer-events:none;position:relative;z-index:1}
+.ico{width:44px;height:44px;color:rgba(91,156,246,.5);margin:0 auto 18px;display:block;transition:color .2s}
+#drop:hover .ico,#drop.over .ico{color:var(--acc)}
+#drop h2{font-family:var(--mono);font-size:17px;font-weight:600;margin-bottom:8px;color:var(--txt)}
+#drop p{color:var(--mu);font-size:13px;margin-bottom:20px}
+#drop p em{color:var(--acc);font-style:normal;text-decoration:underline;cursor:pointer;pointer-events:all}
+.fmt-row{display:flex;gap:8px;justify-content:center}
+.fmt{font-family:var(--mono);font-size:11px;padding:2px 8px;background:var(--s2);border:1px solid var(--bd);border-radius:3px;color:var(--mu)}
+
+/* PROCESSING */
+#proc{display:none;text-align:center;padding:60px}
+.spin{width:30px;height:30px;border:2px solid var(--bd);border-top-color:var(--acc);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto 14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin-lbl{font-family:var(--mono);font-size:12px;color:var(--mu)}
+
+/* ERROR */
+#err-box{display:none;margin-top:12px;padding:12px 16px;background:rgba(229,83,75,.08);border:1px solid rgba(229,83,75,.4);border-radius:6px;font-family:var(--mono);font-size:12px;color:var(--crit)}
+
+/* STATS */
+#res{display:none}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--s1);border:1px solid var(--bd);border-radius:8px;padding:16px 14px}
+.stat-n{font-family:var(--mono);font-size:26px;font-weight:700;display:block;line-height:1;margin-bottom:5px;font-variant-numeric:tabular-nums}
+.stat-l{font-family:var(--mono);font-size:10px;color:var(--mu);letter-spacing:.06em;text-transform:uppercase}
+.n-ok{color:var(--med)}.n-warn{color:var(--crit)}.n-blue{color:var(--acc)}
+
+/* ACTIONS */
+.act-bar{display:flex;gap:8px;margin-bottom:22px}
+.btn{font-family:var(--mono);font-size:12px;font-weight:600;letter-spacing:.04em;padding:8px 16px;border-radius:5px;border:none;cursor:pointer;transition:all .15s;display:inline-flex;align-items:center;gap:6px}
+.btn-p{background:var(--acc);color:#0a0d15}.btn-p:hover{background:#79b8ff}
+.btn-g{background:var(--s2);color:var(--txt);border:1px solid var(--bd)}.btn-g:hover{background:var(--s3)}
+.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* VULN CARDS */
+.vl{display:flex;flex-direction:column;gap:6px}
+.vc{background:var(--s1);border:1px solid var(--bd);border-radius:7px;overflow:hidden;transition:border-color .15s}
+.vc.c-crit{border-left:3px solid var(--crit)}.vc.c-high{border-left:3px solid var(--high)}
+.vc.c-med{border-left:3px solid var(--med)}.vc.c-low{border-left:3px solid var(--low)}
+.vc.c-unk{border-left:3px solid var(--bd)}
+.vh{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;user-select:none}
+.vh:hover{background:rgba(255,255,255,.025)}
+.sev{font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.08em;padding:2px 6px;border-radius:2px;white-space:nowrap;text-transform:uppercase;flex-shrink:0}
+.s-crit{background:rgba(229,83,75,.15);color:var(--crit);border:1px solid rgba(229,83,75,.4)}
+.s-high{background:rgba(210,153,34,.15);color:var(--high);border:1px solid rgba(210,153,34,.4)}
+.s-med{background:rgba(63,185,80,.15);color:var(--med);border:1px solid rgba(63,185,80,.4)}
+.s-low{background:rgba(121,192,255,.15);color:var(--low);border:1px solid rgba(121,192,255,.4)}
+.s-unk{background:var(--s2);color:var(--mu);border:1px solid var(--bd)}
+.vtype{font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.06em;padding:1px 5px;border-radius:2px;flex-shrink:0;text-transform:uppercase}
+.t-winrm{background:rgba(63,185,80,.1);color:var(--med);border:1px solid rgba(63,185,80,.3)}
+.t-gpo{background:rgba(91,156,246,.1);color:var(--acc);border:1px solid rgba(91,156,246,.3)}
+.t-none{background:rgba(229,83,75,.08);color:var(--crit);border:1px solid rgba(229,83,75,.2)}
+.vtitle{flex:1;font-family:var(--mono);font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.vmcount{font-family:var(--mono);font-size:11px;color:var(--mu);white-space:nowrap;flex-shrink:0}
+.chev{width:14px;height:14px;color:var(--mu);flex-shrink:0;transition:transform .2s}
+.vc.open .chev{transform:rotate(90deg)}
+.vb{display:none;padding:12px 14px 14px;border-top:1px solid var(--bd)}
+.vc.open .vb{display:block}
+.machines{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
+.mchip{font-family:var(--mono);font-size:11px;padding:2px 7px;background:var(--s2);border:1px solid var(--bd);border-radius:3px;color:var(--txt)}
+.vmeta{font-family:var(--mono);font-size:11px;color:var(--mu);margin-bottom:10px}
+.code{background:#080b10;border:1px solid var(--bd);border-radius:5px;padding:12px;font-family:var(--mono);font-size:11px;line-height:1.6;white-space:pre;overflow:auto;color:#adbac7;max-height:180px}
+.nocov{font-family:var(--mono);font-size:11px;color:var(--crit);margin-top:8px;padding:8px;background:rgba(229,83,75,.06);border:1px solid rgba(229,83,75,.2);border-radius:4px}
+
+footer{border-top:1px solid var(--bd);padding:16px 32px;text-align:center;font-family:var(--mono);font-size:10px;color:var(--mu);letter-spacing:.04em;flex-shrink:0}
+@media(prefers-reduced-motion:reduce){*{animation-duration:0s!important;transition-duration:0s!important}}
+</style>
+
+<div class="shell">
+<header class="hd">
+  <div class="hd-brand">
+    <svg class="hd-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.955 11.955 0 003 12c0 4.592 2.592 8.584 6.42 10.5M12 2.964C8.168 4.13 5.25 7.768 5.25 12c0 4.232 2.918 7.87 6.75 9.036"/>
+    </svg>
+    <div>
+      <div class="hd-title">Win-Vuln-Remediator</div>
+      <div class="hd-sub">Blue Team // Remediation Engine</div>
+    </div>
+  </div>
+  <div class="hd-gap"></div>
+  <span class="hd-pill">102 KB ENTRIES</span>
+</header>
+
+<main>
+  <section id="up">
+    <div id="drop">
+      <input type="file" id="fi" accept=".csv,.xlsx">
+      <div class="drop-inner">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+        </svg>
+        <h2>Glisser l'export SIEM ici</h2>
+        <p>CSV (délimiteur <code style="font-family:var(--mono);color:var(--acc)">;</code>) ou XLSX<br><span style="color:var(--mu);font-size:12px">ou </span><em id="browseLink">cliquer pour parcourir</em></p>
+        <div class="fmt-row">
+          <span class="fmt">CSV</span>
+          <span class="fmt">XLSX</span>
+          <span class="fmt">UTF-8 · cp1252 · BOM</span>
+        </div>
+      </div>
+    </div>
+    <div id="err-box"></div>
+    <div id="proc">
+      <div class="spin"></div>
+      <div class="spin-lbl">Analyse en cours...</div>
+    </div>
+  </section>
+
+  <section id="res">
+    <div class="stats">
+      <div class="stat"><span class="stat-n" id="sn-tot">0</span><span class="stat-l">Vulnérabilités</span></div>
+      <div class="stat"><span class="stat-n n-ok" id="sn-cov">0</span><span class="stat-l">Couvertes</span></div>
+      <div class="stat"><span class="stat-n n-warn" id="sn-unc">0</span><span class="stat-l">Non couvertes</span></div>
+      <div class="stat"><span class="stat-n n-blue" id="sn-mac">0</span><span class="stat-l">Machines</span></div>
+    </div>
+    <div class="act-bar">
+      <button class="btn btn-p" id="dlBtn">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Télécharger .zip
+      </button>
+      <button class="btn btn-g" id="resetBtn">Nouveau fichier</button>
+    </div>
+    <div class="vl" id="vlist"></div>
+  </section>
+</main>
+
+<footer>WIN-VULN-REMEDIATOR &nbsp;·&nbsp; BLUE TEAM TOOL &nbsp;·&nbsp; MIT</footer>
+</div>
+
+<script>
+'use strict';
+
+// ── NORMALIZE ─────────────────────────────────────────────────────────────────
+function nrm(s) {
+  if (!s) return '';
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function esc(s) {
+  return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function safeName(s) {
+  return s.replace(/[^a-zA-Z0-9]/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'').toLowerCase();
+}
+
+// ── COLUMN SYNONYMS ──────────────────────────────────────────────────────────
+const SYNONYMES = {
+  company_name:        ['company_name','entreprise','tenant','org','organization'],
+  agent_name:          ['agent_name','poste','machine','agent','hostname','host','computer',
+                        'computername','asset','asset name','asset_name','dns','dns name',
+                        'dns_name','netbios','fqdn','ip','ip address','ip_address','system',
+                        'target','nom machine','nom du poste','device'],
+  title:               ['title','package','produit','logiciel','vulnerability',
+                        'vulnerability name','vulnerability_name','vulnerability title',
+                        'plugin name','plugin_name','plugin','vuln','vuln name','vuln_name',
+                        'finding','risk name','software','application','app','name','nom'],
+  description:         ['description','desc','synopsis','details','plugin text','solution','info'],
+  severity:            ['severity','severite','svrit','classification','criticite',
+                        'risk','risque','niveau','criticality','priority','cvss','cvss score',
+                        'cvss_score','score','score cvss'],
+  detection_time:      ['detection_time','detecte le','detection','dtect le','first seen',
+                        'first_seen','date','last seen','last_seen'],
+  external_references: ['external_references','references','rfrences','references externe',
+                        'cve','cve id','cve_id','cve ids','cve_ids','cves','cve list',
+                        'references cve'],
+};
+
+// ── KB PAYLOADS ──────────────────────────────────────────────────────────────
+const WU = 'Appliquer les mises a jour Windows via WSUS / Windows Update :\n\n  [GPO] Config. Ordinateur > Composants Windows > Windows Update\n        Configurer les mises a jour automatiques = Option 4\n\n  [WinRM] Invoke-Command -ComputerName $Cibles -ScriptBlock {\n        Install-Module PSWindowsUpdate -Force -Scope CurrentUser\n        Get-WindowsUpdate -Install -AcceptAll -AutoReboot\n  }\n  ATTENTION : declenche un redemarrage. Planifier hors production.';
+
+const P_CHROME = '    # Remediation Google Chrome\n    if (Get-Command winget -ErrorAction SilentlyContinue) {\n        winget upgrade --id Google.Chrome --silent `\n            --accept-source-agreements --accept-package-agreements\n        Write-Host "[OK] Chrome mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n    } else {\n        Write-Warning "[WARN] winget non disponible sur $env:COMPUTERNAME"\n    }';
+
+const P_MOZILLA = '    # Remediation Firefox & Thunderbird\n    if (Get-Command winget -ErrorAction SilentlyContinue) {\n        winget upgrade --id Mozilla.Firefox --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        winget upgrade --id Mozilla.Thunderbird --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        Write-Host "[OK] Mozilla mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n    } else {\n        Write-Warning "[WARN] winget non disponible sur $env:COMPUTERNAME"\n    }';
+
+const P_ADOBE = '    # Remediation Adobe Acrobat / Reader\n    if (Get-Command winget -ErrorAction SilentlyContinue) {\n        winget upgrade --id Adobe.Acrobat.Reader.64-bit --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        Write-Host "[OK] Adobe mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n    } else {\n        Write-Warning "[WARN] winget non disponible sur $env:COMPUTERNAME"\n    }';
+
+const P_DELL = '    # Remediation Dell Command Update & SupportAssist\n    if (Get-Command winget -ErrorAction SilentlyContinue) {\n        winget upgrade --id Dell.CommandUpdate --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        winget upgrade --id Dell.SupportAssist --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        Write-Host "[OK] Dell mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n    } else {\n        Write-Warning "[WARN] winget non disponible sur $env:COMPUTERNAME"\n    }';
+
+const P_ZOOM = '    # Remediation Zoom\n    if (Get-Command winget -ErrorAction SilentlyContinue) {\n        winget upgrade --id Zoom.Zoom --silent `\n            --accept-source-agreements --accept-package-agreements\n        Write-Host "[OK] Zoom mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n    } else {\n        Write-Warning "[WARN] winget non disponible"\n    }';
+
+const P_TEAMS = '    # Remediation Microsoft Teams\n    if (Get-Command winget -ErrorAction SilentlyContinue) {\n        winget upgrade --id Microsoft.Teams --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        winget upgrade --id Microsoft.Teams.Classic --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        Write-Host "[OK] Teams mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n    } else {\n        Write-Warning "[WARN] winget non disponible"\n    }';
+
+const P_JAVA = '    # Remediation Java - mise a jour vers Eclipse Temurin LTS\n    $pkgs = @("EclipseAdoptium.Temurin.21.JDK","EclipseAdoptium.Temurin.17.JDK","Oracle.JDK.21","Oracle.JDK.17")\n    foreach ($pkg in $pkgs) {\n        winget list --id $pkg --accept-source-agreements 2>$null\n        if ($LASTEXITCODE -eq 0) {\n            winget upgrade --id $pkg --silent --accept-source-agreements --accept-package-agreements\n            Write-Host "[OK] $pkg mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n        }\n    }';
+
+const P_STEAM = '    # Remediation Valve Steam\n    if (Get-Command winget -ErrorAction SilentlyContinue) {\n        winget upgrade --id Valve.Steam --silent `\n            --accept-source-agreements --accept-package-agreements\n        Write-Host "[OK] Steam mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n    } else { Write-Warning "[WARN] winget non disponible" }';
+
+const P_WEBEX = '    # Remediation Cisco Webex\n    if (Get-Command winget -ErrorAction SilentlyContinue) {\n        winget upgrade --id Cisco.WebexMeetings --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        winget upgrade --id Cisco.Webex.App --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        Write-Host "[OK] Webex mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n    } else { Write-Warning "[WARN] winget non disponible" }';
+
+const P_APPLE = '    # Remediation Apple (iTunes / iCloud)\n    if (Get-Command winget -ErrorAction SilentlyContinue) {\n        winget upgrade --id Apple.iTunes --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        winget upgrade --id Apple.iCloud --silent `\n            --accept-source-agreements --accept-package-agreements 2>$null\n        Write-Host "[OK] Apple mis a jour sur $env:COMPUTERNAME" -ForegroundColor Green\n    } else { Write-Warning "[WARN] winget non disponible" }';
+
+const WINRAR = 'winget upgrade --id RARLab.WinRAR --silent --accept-source-agreements --accept-package-agreements';
+const VSCODE  = 'winget upgrade --id Microsoft.VisualStudioCode --silent --accept-source-agreements --accept-package-agreements';
+const P_OFFICE = 'Appliquer correctifs Microsoft Office via WSUS :\n\n  [Click-to-Run / Microsoft 365]\n    GPO : Config. Ordinateur > Modeles d\'admin. > Microsoft Office > Mises a jour\n    Parametre : Mettre a jour automatiquement = Actif\n\n  [Office MSI 2016 et anterieur]\n    Distribuer via WSUS/SCCM. Voir : https://docs.microsoft.com/officeupdates/\n\n  Redemarrage des applications Office requis.';
+
+// ── KNOWLEDGE BASE ───────────────────────────────────────────────────────────
+const KB = {
+  "PrintNightmare":{"type":"winrm","payload":'    # Remediation PrintNightmare (CVE-2021-34527)\n    Stop-Service -Name Spooler -Force -ErrorAction SilentlyContinue\n    Set-Service  -Name Spooler -StartupType Disabled\n    Write-Host "[OK] Service Spooler desactive sur $env:COMPUTERNAME" -ForegroundColor Green'},
+  "Log4Shell":{"type":"winrm","payload":'    # Remediation Log4Shell (CVE-2021-44228)\n    $f = Get-ChildItem -Path C:\\ -Recurse -Include "log4j*.jar" -ErrorAction SilentlyContinue\n    if ($f) {\n        Write-Warning "[WARN] Fichiers Log4j detectes sur $env:COMPUTERNAME :"\n        $f | Select-Object FullName | Format-List\n        Write-Host "ACTION : Mettre a jour vers Log4j >= 2.17.1" -ForegroundColor Red\n    } else {\n        Write-Host "[OK] Aucun fichier Log4j vulnerable sur $env:COMPUTERNAME" -ForegroundColor Green\n    }'},
+  "ProxyLogon":{"type":"winrm","payload":'    # Remediation ProxyLogon (CVE-2021-26855)\n    $v = (Get-Command exsetup.exe -ErrorAction SilentlyContinue)?.FileVersionInfo.FileVersion\n    if ($v) {\n        Write-Warning "[ACTION] Exchange detecte (v$v) - Appliquer CU/SU depuis https://aka.ms/exchangeupdates"\n    } else {\n        Write-Host "[OK] Exchange non detecte sur $env:COMPUTERNAME" -ForegroundColor Green\n    }'},
+  "SMBv1":{"type":"gpo","payload":'Desactiver SMBv1 (EternalBlue / MS17-010) :\n\n  [GPO]\n    Config. Ordinateur > Modeles d\'admin. > MS Security Guide\n    Configure SMBv1 Server/Client = Disabled\n\n  [Registre]\n    HKLM\\SYSTEM\\CurrentControlSet\\Services\\LanmanServer\\Parameters\n    DWORD : SMB1 = 0\n    HKLM\\SYSTEM\\CurrentControlSet\\Services\\MrxSmb10\n    DWORD : Start = 4\n\n  Redemarrage requis.'},
+  "EternalBlue":{"type":"gpo","payload":'Voir remediation SMBv1.\nVerifier KB4012212 (Win7/2008R2) ou KB4012215 (Win8.1/2012R2) installe.'},
+  "LLMNR":{"type":"gpo","payload":'Desactiver LLMNR :\n\n  [GPO]\n    Config. Ordinateur > Reseau > Client DNS\n    Desactiver la resolution de noms multidiffusion = Active\n\n  [Registre]\n    HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient\n    DWORD : EnableMulticast = 0'},
+  "NTLMv1":{"type":"gpo","payload":'Desactiver NTLMv1 :\n\n  [GPO Securite]\n    Config. Ordinateur > Parametres de securite > Options de securite\n    Securite reseau : niveau d\'authentification LAN Manager\n    = Envoyer uniquement NTLMv2 - Refuser LM et NTLM\n\n  [Registre]\n    HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\n    DWORD : LmCompatibilityLevel = 5'},
+  "WDigest":{"type":"gpo","payload":'Desactiver WDigest :\n\n  [Registre via GPO]\n    HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest\n    DWORD : UseLogonCredential = 0\n\n  Deconnexion/reconnexion requise.'},
+  "BlueKeep":{"type":"gpo","payload":'Remediation BlueKeep (CVE-2019-0708) :\n\n  [Patch] KB4499175 (Win7/2008R2) ou KB4499180 (Win8.1/2012R2) via WSUS\n  [NLA]\n    HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp\n    DWORD : UserAuthentication = 1'},
+  "CVE-2019-0708":{"type":"gpo","payload":'Voir remediation BlueKeep - appliquer KB4499175/KB4499180 et activer NLA.'},
+  "ZeroLogon":{"type":"gpo","payload":'Remediation ZeroLogon (CVE-2020-1472) :\n\n  [Patch] KB4571694 (2019), KB4571685 (2016), KB4571702 (2012R2)\n\n  [Canal securise Netlogon]\n    HKLM\\SYSTEM\\CurrentControlSet\\Services\\Netlogon\\Parameters\n    DWORD : FullSecureChannelProtection = 1\n\n  Surveiller events 5827/5828/5829.'},
+  "CVE-2020-1472":{"type":"gpo","payload":'Voir remediation ZeroLogon - KB4571694/85/02 + FullSecureChannelProtection=1.'},
+  "PetitPotam":{"type":"gpo","payload":'Remediation PetitPotam (CVE-2021-36942) :\n\n  [A] IIS > Auth > Windows Auth > Advanced Settings > EPA : Required\n  [B] Retirer NTLM des providers IIS pour AD CS (garder Negotiate)\n  [C] sc config EFS start=disabled'},
+  "Kerberos":{"type":"gpo","payload":'Renforcer Kerberos :\n\n  [Forcer AES]\n    GPO > Options de securite > Configurer types de chiffrement Kerberos\n    = AES128_HMAC_SHA1 + AES256_HMAC_SHA1 uniquement\n\n  Activer "Ce compte est sensible" sur comptes a hauts privileges.'},
+  "Spectre":{"type":"gpo","payload":'Remediation Spectre/Meltdown :\n  Appliquer microcode BIOS constructeur + patches Windows Update.\n    Install-Module SpeculationControl\n    Get-SpeculationControlSettings'},
+  "Meltdown":{"type":"gpo","payload":'Remediation Meltdown (CVE-2017-5754) :\n  Appliquer KB4056892 + suivants via Windows Update.\n    Install-Module SpeculationControl ; Get-SpeculationControlSettings'},
+  "Chrome":{"type":"winrm","payload":P_CHROME},
+  "Chrome Outdated":{"type":"winrm","payload":P_CHROME},
+  "Edge":{"type":"winrm","payload":'winget upgrade --id Microsoft.Edge --silent --accept-source-agreements'},
+  "Firefox":{"type":"winrm","payload":P_MOZILLA},
+  "Thunderbird":{"type":"winrm","payload":P_MOZILLA},
+  "Mozilla":{"type":"winrm","payload":P_MOZILLA},
+  "bugzilla.mozilla":{"type":"winrm","payload":P_MOZILLA},
+  "Git":{"type":"winrm","payload":'winget upgrade --id Git.Git --silent --accept-source-agreements --accept-package-agreements'},
+  "Node":{"type":"winrm","payload":'winget upgrade --id OpenJS.NodeJS.LTS --silent --accept-source-agreements --accept-package-agreements'},
+  "Python":{"type":"winrm","payload":'winget upgrade --id Python.Python.3 --silent --accept-source-agreements --accept-package-agreements'},
+  "curl":{"type":"winrm","payload":'winget upgrade --id cURL.cURL --silent --accept-source-agreements --accept-package-agreements'},
+  "Java":{"type":"winrm","payload":P_JAVA},
+  "Visual Studio Code":{"type":"winrm","payload":VSCODE},
+  "VS Code":{"type":"winrm","payload":VSCODE},
+  "vscode":{"type":"winrm","payload":VSCODE},
+  "WinSCP":{"type":"winrm","payload":'winget upgrade --id WinSCP.WinSCP --silent --accept-source-agreements --accept-package-agreements'},
+  "FileZilla":{"type":"winrm","payload":'winget upgrade --id TimKosse.FileZilla.Client --silent --accept-source-agreements --accept-package-agreements'},
+  "Wireshark":{"type":"winrm","payload":'winget upgrade --id WiresharkFoundation.Wireshark --silent --accept-source-agreements --accept-package-agreements'},
+  "VirtualBox":{"type":"winrm","payload":'winget upgrade --id Oracle.VirtualBox --silent --accept-source-agreements --accept-package-agreements'},
+  "OpenSSL":{"type":"gpo","payload":'Mettre a jour OpenSSL :\n  Remplacer le binaire via le gestionnaire de paquets de l\'application hote.\n  Redemarrer les services dependants (Apache, Nginx, etc.).'},
+  "Zoom":{"type":"winrm","payload":P_ZOOM},
+  "Microsoft Teams":{"type":"winrm","payload":P_TEAMS},
+  "Teams":{"type":"winrm","payload":P_TEAMS},
+  "Skype":{"type":"winrm","payload":'winget upgrade --id Microsoft.Skype --silent --accept-source-agreements --accept-package-agreements'},
+  "Slack":{"type":"winrm","payload":'winget upgrade --id SlackTechnologies.Slack --silent --accept-source-agreements --accept-package-agreements'},
+  "Webex":{"type":"winrm","payload":P_WEBEX},
+  "Cisco.Webex":{"type":"winrm","payload":P_WEBEX},
+  "Adobe Acrobat":{"type":"winrm","payload":P_ADOBE},
+  "Adobe":{"type":"winrm","payload":P_ADOBE},
+  "Acrobat":{"type":"winrm","payload":P_ADOBE},
+  "Reader":{"type":"winrm","payload":P_ADOBE},
+  "Foxit":{"type":"winrm","payload":'winget upgrade --id Foxit.FoxitReader --silent --accept-source-agreements --accept-package-agreements'},
+  "Apple":{"type":"winrm","payload":P_APPLE},
+  "support.apple.com":{"type":"winrm","payload":P_APPLE},
+  "Dell Command":{"type":"winrm","payload":P_DELL},
+  "Dell Update":{"type":"winrm","payload":P_DELL},
+  "SupportAssist":{"type":"winrm","payload":P_DELL},
+  "PuTTY":{"type":"winrm","payload":'winget upgrade --id PuTTY.PuTTY --silent --accept-source-agreements --accept-package-agreements'},
+  "WinRAR":{"type":"winrm","payload":WINRAR},
+  "Win-RAR":{"type":"winrm","payload":WINRAR},
+  "win-rar.com":{"type":"winrm","payload":WINRAR},
+  "7-Zip":{"type":"winrm","payload":'winget upgrade --id 7zip.7zip --silent --accept-source-agreements'},
+  "VLC":{"type":"winrm","payload":'winget upgrade --id VideoLAN.VLC --silent --accept-source-agreements'},
+  "LibreOffice":{"type":"winrm","payload":'winget upgrade --id TheDocumentFoundation.LibreOffice --silent --accept-source-agreements --accept-package-agreements'},
+  "OpenVPN":{"type":"winrm","payload":'winget upgrade --id OpenVPNTechnologies.OpenVPN --silent --accept-source-agreements'},
+  "TeamViewer":{"type":"winrm","payload":'winget upgrade --id TeamViewer.TeamViewer --silent --accept-source-agreements --accept-package-agreements'},
+  "WhatsApp":{"type":"winrm","payload":'winget upgrade --id WhatsApp.WhatsApp --silent --accept-source-agreements --accept-package-agreements'},
+  "PDF24":{"type":"winrm","payload":'winget upgrade --id PDF24.PDF24Creator --silent --accept-source-agreements --accept-package-agreements'},
+  "KeePass":{"type":"winrm","payload":'winget upgrade --id DominikReichl.KeePass --silent --accept-source-agreements --accept-package-agreements'},
+  "AnyDesk":{"type":"winrm","payload":'winget upgrade --id AnyDesk.AnyDesk --silent --accept-source-agreements --accept-package-agreements'},
+  "Notepad++":{"type":"winrm","payload":'winget upgrade --id Notepad++.Notepad++ --silent --accept-source-agreements --accept-package-agreements'},
+  "Dropbox":{"type":"winrm","payload":'winget upgrade --id Dropbox.Dropbox --silent --accept-source-agreements --accept-package-agreements'},
+  "Malwarebytes":{"type":"winrm","payload":'winget upgrade --id Malwarebytes.Malwarebytes --silent --accept-source-agreements --accept-package-agreements'},
+  "GIMP":{"type":"winrm","payload":'winget upgrade --id GIMP.GIMP --silent --accept-source-agreements --accept-package-agreements'},
+  "Steam":{"type":"winrm","payload":P_STEAM},
+  "Valve Steam":{"type":"winrm","payload":P_STEAM},
+  "Advanced IP Scanner":{"type":"winrm","payload":'winget upgrade --id Famatech.AdvancedIPScanner --silent --accept-source-agreements --accept-package-agreements'},
+  "Microsoft Office":{"type":"gpo","payload":P_OFFICE},
+  "Office":{"type":"gpo","payload":P_OFFICE},
+  "Secure Boot":{"type":"gpo","payload":'Activer Secure Boot dans le BIOS/UEFI. Verifier via MSInfo32 > Secure Boot State.'},
+  "Bluetooth":{"type":"gpo","payload":'Appliquer mises a jour pilotes Bluetooth (Intel/Realtek/Broadcom) ou desactiver si non requis.'},
+  "Veeam":{"type":"gpo","payload":'Appliquer correctifs Veeam Backup & Replication (KB4830, KB4771). Voir https://www.veeam.com/kb4830'},
+  "PostgreSQL":{"type":"gpo","payload":'Mettre a jour PostgreSQL. Voir https://www.postgresql.org/support/security/'},
+  "VMware":{"type":"gpo","payload":'Appliquer correctifs VMware (Workstation/ESXi/vCenter). Voir https://www.vmware.com/security/advisories.html'},
+  "Citrix":{"type":"gpo","payload":'Appliquer correctifs Citrix Workspace/ADC. Voir https://support.citrix.com/securitybulletins'},
+  "Apache":{"type":"gpo","payload":'Mettre a jour Apache HTTP Server. Voir https://httpd.apache.org/security/vulnerabilities_24.html'},
+  "ChatGPT":{"type":"gpo","payload":'Sensibiliser au risque injection HTML/SVG sur ChatGPT. Recommander navigateurs avec sandbox renforcee.'},
+  "Cisco":{"type":"gpo","payload":'Mettre a jour composants Cisco (Webex, AnyConnect). Voir https://sec.cloudapps.cisco.com/security/center/publicationListing.x'},
+  "Windows":{"type":"gpo","payload":WU},
+  "ASP.NET":{"type":"gpo","payload":WU},
+  ".NET":{"type":"gpo","payload":'Appliquer correctifs .NET via Windows Update :\n\n  .NET Framework et .NET Runtime distribues via Windows Update / WSUS.\n\n  [Verification]\n    Get-ChildItem "HKLM:\\SOFTWARE\\Microsoft\\NET Framework Setup\\NDP" -Recurse\n      | Get-ItemProperty -Name Version -ErrorAction SilentlyContinue'},
+  "msrc.microsoft":{"type":"gpo","payload":WU},
+  "portal.msrc":{"type":"gpo","payload":WU},
+  "microsoft.com/update-guide":{"type":"gpo","payload":WU},
+  "Active Directory":{"type":"gpo","payload":WU},
+  "Hyper-V":{"type":"gpo","payload":WU},
+  "BitLocker":{"type":"gpo","payload":WU},
+  "BranchCache":{"type":"gpo","payload":WU},
+  "DHCP":{"type":"gpo","payload":WU},
+  "Remote Desktop":{"type":"gpo","payload":WU},
+  "Failover Cluster":{"type":"gpo","payload":WU},
+  "GDI+":{"type":"gpo","payload":WU},
+  "Kernel Streaming":{"type":"gpo","payload":WU},
+  "DCOM":{"type":"gpo","payload":WU},
+  "UrlMon":{"type":"gpo","payload":WU},
+  "MSHTML":{"type":"gpo","payload":WU},
+  "Microsoft Graphics":{"type":"gpo","payload":WU},
+};
+
+// ── KB MATCHING (three-pass, word-boundary) ───────────────────────────────────
+function kbPat(k) {
+  return new RegExp('(?<![a-z\\d])' + k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z\\d])', 'i');
+}
+
+function findRemediation(title, cve, desc) {
+  // Pass 1: match in title
+  const tl = title.toLowerCase();
+  for (const [k, v] of Object.entries(KB)) { if (kbPat(k).test(tl)) return [k, v]; }
+
+  // Pass 2: match in title+cve (catches explicit CVE keys like CVE-2021-34527)
+  if (cve) {
+    const cl = (title + ' ' + cve).toLowerCase();
+    for (const [k, v] of Object.entries(KB)) { if (kbPat(k).test(cl)) return [k, v]; }
+  }
+
+  // Pass 3: if title is a bare CVE ID, try description as the product name
+  if (/^CVE-\d{4}-\d+$/i.test(title.trim()) && desc) {
+    const dl = desc.toLowerCase();
+    for (const [k, v] of Object.entries(KB)) { if (kbPat(k).test(dl)) return [k, v]; }
+  }
+
+  return [null, null];
+}
+
+// ── CSV PARSER ───────────────────────────────────────────────────────────────
+function parseLine(line, d) {
+  d = d || ';';
+  const out = []; let f = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) { if (c === '"' && line[i+1] === '"') { f += '"'; i++; } else if (c === '"') q = false; else f += c; }
+    else if (c === '"') q = true;
+    else if (c === d) { out.push(f); f = ''; }
+    else f += c;
+  }
+  out.push(f); return out;
+}
+
+function buildColMap(headers) {
+  const norm = {};
+  headers.forEach(function(h, i) { norm[nrm(h)] = i; });
+  const map = {};
+  for (const col in SYNONYMES) {
+    map[col] = null;
+    for (const s of SYNONYMES[col]) { if (s in norm) { map[col] = norm[s]; break; } }
+  }
+  return map;
+}
+
+function detectDelim(line) {
+  const counts = { ';': 0, ',': 0, '\t': 0 };
+  let inQ = false;
+  for (const c of line) {
+    if (c === '"') { inQ = !inQ; continue; }
+    if (!inQ && c in counts) counts[c]++;
+  }
+  return Object.entries(counts).sort(function(a,b){return b[1]-a[1];})[0][0];
+}
+
+function parseCSV(text) {
+  const clean = text.replace(/^﻿/, '');
+  const lines = clean.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(function(l) { return l.trim(); });
+  if (lines.length < 2) return [];
+  const delim = detectDelim(lines[0]);
+  const headers = parseLine(lines[0], delim);
+  const cm = buildColMap(headers);
+  if (cm.agent_name === null || cm.title === null) {
+    throw new Error('Colonnes obligatoires introuvables (agent_name / title). Colonnes detectees : ' + headers.join(', '));
+  }
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const c = parseLine(lines[i], delim);
+    function g(k) { return cm[k] !== null ? (c[cm[k]] || '').trim() : ''; }
+    const r = { agent_name: g('agent_name'), title: g('title'), description: g('description'), severity: g('severity'), external_references: g('external_references'), company_name: g('company_name') };
+    if (r.agent_name && r.title) rows.push(r);
+  }
+  return rows;
+}
+
+// ── XLSX PARSER ───────────────────────────────────────────────────────────────
+async function inflateRaw(data) {
+  const ds = new DecompressionStream('deflate-raw');
+  const w = ds.writable.getWriter();
+  w.write(data); w.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+
+async function unzip(buffer) {
+  const b = new Uint8Array(buffer), v = new DataView(buffer), files = {};
+  let e = b.length - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('Fichier XLSX invalide.');
+  const cdOff = v.getUint32(e + 16, true), n = v.getUint16(e + 8, true);
+  const dec = new TextDecoder(); let p = cdOff;
+  for (let i = 0; i < n; i++) {
+    if (v.getUint32(p, true) !== 0x02014b50) break;
+    const meth = v.getUint16(p + 10, true), cs = v.getUint32(p + 20, true);
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true);
+    const loff = v.getUint32(p + 42, true);
+    const name = dec.decode(b.slice(p + 46, p + 46 + nl));
+    p += 46 + nl + xl + cl;
+    const lnl = v.getUint16(loff + 26, true), lxl = v.getUint16(loff + 28, true);
+    const ds2 = loff + 30 + lnl + lxl, comp = b.slice(ds2, ds2 + cs);
+    if (meth === 0) files[name] = comp;
+    else if (meth === 8) files[name] = await inflateRaw(comp);
+  }
+  return files;
+}
+
+async function parseXLSX(buffer) {
+  const files = await unzip(buffer);
+  const dec = new TextDecoder(), dp = new DOMParser(), ss = [];
+  if (files['xl/sharedStrings.xml']) {
+    const doc = dp.parseFromString(dec.decode(files['xl/sharedStrings.xml']), 'text/xml');
+    for (const si of doc.querySelectorAll('si'))
+      ss.push([].slice.call(si.querySelectorAll('t')).map(function(t){return t.textContent;}).join(''));
+  }
+  const sk = Object.keys(files).find(function(k){return /xl\/worksheets\/sheet1\.xml/i.test(k);});
+  if (!sk) throw new Error('sheet1.xml introuvable dans le fichier XLSX.');
+  const sd = dp.parseFromString(dec.decode(files[sk]), 'text/xml');
+
+  function cv(cell) {
+    const t = cell.getAttribute('t'), vEl = cell.querySelector('v');
+    if (!vEl) return '';
+    if (t === 's') return ss[parseInt(vEl.textContent)] || '';
+    if (t === 'inlineStr') { const ti = cell.querySelector('t'); return ti ? ti.textContent : ''; }
+    return vEl.textContent;
+  }
+  function ci(col) { let n = 0; for (const c of col) n = n * 26 + (c.charCodeAt(0) - 64); return n - 1; }
+
+  const raw = [];
+  for (const row of sd.querySelectorAll('row')) {
+    const r = {};
+    for (const cell of row.querySelectorAll('c')) {
+      const ref = cell.getAttribute('r');
+      r[ci(ref.replace(/\d+$/, ''))] = cv(cell);
+    }
+    raw.push(r);
+  }
+  if (!raw.length) return [];
+
+  const hr = raw[0], cm = {};
+  for (const col in SYNONYMES) {
+    cm[col] = null;
+    for (const [idx, val] of Object.entries(hr)) {
+      if (SYNONYMES[col].indexOf(nrm(val)) !== -1) { cm[col] = parseInt(idx); break; }
+    }
+  }
+  if (cm.agent_name === null || cm.title === null)
+    throw new Error('Colonnes obligatoires introuvables dans le XLSX.');
+
+  function gx(r, k) { return cm[k] !== null ? (r[cm[k]] || '').trim() : ''; }
+  return raw.slice(1).map(function(r) {
+    return {
+      agent_name: gx(r,'agent_name'),
+      title: gx(r,'title'),
+      description: gx(r,'description'),
+      severity: gx(r,'severity'),
+      external_references: gx(r,'external_references'),
+      company_name: gx(r,'company_name'),
+    };
+  }).filter(function(r) { return r.agent_name && r.title; });
+}
+
+// ── PROCESS ROWS ─────────────────────────────────────────────────────────────
+const SEV_RANK = { critical:4, critique:4, high:3, haute:3, medium:2, moyen:2, moyenne:2, moderate:2, low:1, faible:1, basse:1 };
+
+function normSev(s) {
+  if (!s) return 'unknown';
+  const n = nrm(s);
+  if (n === 'critical' || n === 'critique') return 'critical';
+  if (n === 'high' || n === 'haute' || n === 'eleve' || n === 'elevee') return 'high';
+  if (n === 'medium' || n === 'moyen' || n === 'moyenne' || n === 'moderate') return 'medium';
+  if (n === 'low' || n === 'faible' || n === 'basse' || n === 'info' || n === 'informational') return 'low';
+  // Qualys 1-5 scale
+  if (n === '5') return 'critical';
+  if (n === '4') return 'high';
+  if (n === '3') return 'medium';
+  if (n === '2' || n === '1') return 'low';
+  // CVSS numeric score 0.0-10.0
+  const f = parseFloat(s);
+  if (!isNaN(f) && f >= 0 && f <= 10) {
+    if (f >= 9) return 'critical';
+    if (f >= 7) return 'high';
+    if (f >= 4) return 'medium';
+    return 'low';
+  }
+  return s || 'unknown';
+}
+
+function processRows(rows) {
+  const map = new Map();
+  for (const row of rows) {
+    const title = row.title, machine = row.agent_name, cve = row.external_references, desc = row.description || '';
+    if (!title || !machine) continue;
+    if (!map.has(title)) {
+      const [k, r] = findRemediation(title, cve, desc);
+      const sev = normSev(row.severity);
+      map.set(title, { machines: new Set(), cve: cve, severity: sev, sevRank: SEV_RANK[nrm(sev)] || 0, key: k, rem: r });
+    }
+    const v = map.get(title);
+    v.machines.add(machine);
+    const sev = normSev(row.severity), rank = SEV_RANK[nrm(sev)] || 0;
+    if (rank > v.sevRank) { v.sevRank = rank; v.severity = sev; }
+    if (cve && !v.cve) v.cve = cve;
+  }
+  return Array.from(map.entries())
+    .map(function([title, d]) { return Object.assign({ title: title }, d, { machines: Array.from(d.machines).sort() }); })
+    .sort(function(a, b) { return b.sevRank - a.sevRank || (b.key ? 1 : 0) - (a.key ? 1 : 0); });
+}
+
+// ── FILE GENERATORS ───────────────────────────────────────────────────────────
+function ts() { return new Date().toISOString().replace('T', ' ').slice(0, 19); }
+
+function genPS1(v) {
+  const targets = v.machines.map(function(m) { return '    "' + m + '"'; }).join(',\n');
+  let body = v.rem.payload.trim();
+  if (!body.includes('\n')) body = '    ' + body;
+  return '# Win-Vuln-Remediator -- Script genere automatiquement\n' +
+    '# Genere le    : ' + ts() + '\n' +
+    '# Vulnerabilite : ' + v.title + '\n' +
+    '# CVE           : ' + (v.cve || 'N/A') + '\n' +
+    '# Severite      : ' + v.severity + '\n' +
+    '# Cibles        : ' + v.machines.length + ' machine(s)\n\n' +
+    '$Cibles = @(\n' + targets + '\n)\n\n' +
+    '$ScriptBlock = {\n' + body + '\n}\n\n' +
+    'Invoke-Command -ComputerName $Cibles -ScriptBlock $ScriptBlock -ErrorAction Continue\n';
+}
+
+function genGPO(vulns) {
+  const gpo = vulns.filter(function(v) { return v.rem && v.rem.type === 'gpo'; });
+  if (!gpo.length) return null;
+  const sep = '='.repeat(72);
+  let r = 'Win-Vuln-Remediator -- Recommandations GPO\nGenere le : ' + ts() + '\n' + sep + '\n';
+  for (const v of gpo) {
+    r += '\n' + sep + '\n  [GPO] ' + v.title + '\n';
+    if (v.cve) r += '  CVE      : ' + v.cve + '\n';
+    r += '  Severite : ' + v.severity + '\n  Machines (' + v.machines.length + ') : ' + v.machines.join(', ') + '\n\n';
+    for (const l of v.rem.payload.split('\n')) r += '  ' + l + '\n';
+    r += sep + '\n';
+  }
+  return r;
+}
+
+function genSummary(results) {
+  const cov = results.filter(function(v){return v.key;}), unc = results.filter(function(v){return !v.key;});
+  const mac = new Set(results.reduce(function(a,v){return a.concat(v.machines);},[]));
+  const sep = '='.repeat(72);
+  let s = 'Win-Vuln-Remediator -- Rapport de synthese\nGenere le : ' + ts() + '\n' + sep + '\n\n';
+  s += 'STATISTIQUES\n  Vulnerabilites : ' + results.length + ' | Couvertes : ' + cov.length + ' | Non couvertes : ' + unc.length + ' | Machines : ' + mac.size + '\n\n' + sep + '\nCOUVERTES\n' + sep + '\n';
+  for (const v of cov) s += '\n[' + v.rem.type.toUpperCase().padEnd(5) + '][' + (v.severity||'?').toUpperCase().padEnd(8) + '] ' + v.title + '\n         ' + v.machines.length + ' machine(s) : ' + v.machines.join(', ') + '\n';
+  if (unc.length) {
+    s += '\n' + sep + '\nNON COUVERTES -- action manuelle requise\n' + sep + '\n';
+    for (const v of unc) s += '\n[N/A  ][' + (v.severity||'?').toUpperCase().padEnd(8) + '] ' + v.title + '\n         ' + v.machines.join(', ') + '\n';
+  }
+  return s;
+}
+
+// ── ZIP WRITER ────────────────────────────────────────────────────────────────
+const CRC_T = (function() {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { let c = i; for (let j = 0; j < 8; j++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[i] = c; }
+  return t;
+})();
+function crc32(d) { let c = 0xFFFFFFFF; for (const b of d) c = CRC_T[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function cat() {
+  const a = Array.prototype.slice.call(arguments);
+  const t = a.reduce(function(s,x){return s+x.length;},0), o = new Uint8Array(t); let p = 0;
+  for (const x of a) { o.set(x, p); p += x.length; }
+  return o;
+}
+
+function createZIP(files) {
+  const enc = new TextEncoder(), parts = [], cd = []; let off = 0;
+  const now = new Date();
+  const dd = ((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+  const dt = (now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+  for (const f of files) {
+    const data = enc.encode(f.content), nb = enc.encode(f.name), cr = crc32(data), sz = data.length;
+    const lh = new Uint8Array(30 + nb.length), lv = new DataView(lh.buffer);
+    lv.setUint32(0,0x04034b50,true); lv.setUint16(4,20,true); lv.setUint16(6,0,true); lv.setUint16(8,0,true);
+    lv.setUint16(10,dt,true); lv.setUint16(12,dd,true); lv.setUint32(14,cr,true);
+    lv.setUint32(18,sz,true); lv.setUint32(22,sz,true); lv.setUint16(26,nb.length,true); lv.setUint16(28,0,true);
+    lh.set(nb, 30);
+    const ce = new Uint8Array(46 + nb.length), cv2 = new DataView(ce.buffer);
+    cv2.setUint32(0,0x02014b50,true); cv2.setUint16(4,20,true); cv2.setUint16(6,20,true); cv2.setUint16(8,0,true); cv2.setUint16(10,0,true);
+    cv2.setUint16(12,dt,true); cv2.setUint16(14,dd,true); cv2.setUint32(16,cr,true);
+    cv2.setUint32(20,sz,true); cv2.setUint32(24,sz,true); cv2.setUint16(28,nb.length,true);
+    cv2.setUint16(30,0,true); cv2.setUint16(32,0,true); cv2.setUint16(34,0,true); cv2.setUint16(36,0,true);
+    cv2.setUint32(38,0,true); cv2.setUint32(42,off,true); ce.set(nb,46);
+    parts.push(lh, data); cd.push(ce); off += lh.length + data.length;
+  }
+  const cdb = cat.apply(null, cd), eo = new Uint8Array(22), ev = new DataView(eo.buffer);
+  ev.setUint32(0,0x06054b50,true); ev.setUint16(4,0,true); ev.setUint16(6,0,true);
+  ev.setUint16(8,files.length,true); ev.setUint16(10,files.length,true);
+  ev.setUint32(12,cdb.length,true); ev.setUint32(16,off,true); ev.setUint16(20,0,true);
+  return cat.apply(null, parts.concat([cdb, eo]));
+}
+
+// ── UI ────────────────────────────────────────────────────────────────────────
+let STATE = null;
+const SEV_CSS = { critical:'crit', high:'high', medium:'med', low:'low' };
+const SEV_LBL = { critical:'Critical', high:'High', medium:'Medium', low:'Low' };
+
+function sevCss(s) { return SEV_CSS[nrm(s)] || 'unk'; }
+function sevLbl(s) { return SEV_LBL[nrm(s)] || s || '?'; }
+
+function showErr(msg) {
+  const box = document.getElementById('err-box');
+  box.textContent = 'Erreur : ' + msg;
+  box.style.display = 'block';
+  console.error('[Win-Vuln-Remediator]', msg);
+}
+
+function hideErr() {
+  document.getElementById('err-box').style.display = 'none';
+}
+
+function render(results) {
+  STATE = results;
+  const cov = results.filter(function(v){return v.key;}), unc = results.filter(function(v){return !v.key;});
+  const mac = new Set(results.reduce(function(a,v){return a.concat(v.machines);},[]));
+
+  document.getElementById('sn-tot').textContent = results.length;
+  document.getElementById('sn-cov').textContent = cov.length;
+  document.getElementById('sn-unc').textContent = unc.length;
+  document.getElementById('sn-mac').textContent = mac.size;
+
+  const list = document.getElementById('vlist');
+  list.innerHTML = '';
+  for (const v of results) {
+    const sc = sevCss(v.severity);
+    const tl = v.rem ? v.rem.type.toUpperCase() : 'N/A';
+    const tc = v.rem ? 't-' + v.rem.type : 't-none';
+    const payload = v.rem ? '<pre class="code">' + esc(v.rem.payload) + '</pre>' : '<div class="nocov">Vulnerabilite non couverte par la KB — action manuelle requise.</div>';
+    const cveHtml = v.cve ? '<span>CVE : ' + esc(v.cve.slice(0,100)) + '</span>' : '';
+
+    const el = document.createElement('div');
+    el.className = 'vc c-' + sc;
+    el.innerHTML =
+      '<div class="vh" onclick="this.closest(\'.vc\').classList.toggle(\'open\')">' +
+        '<span class="sev s-' + sc + '">' + sevLbl(v.severity) + '</span>' +
+        '<span class="vtype ' + tc + '">' + tl + '</span>' +
+        '<span class="vtitle" title="' + esc(v.title) + '">' + esc(v.title) + '</span>' +
+        '<span class="vmcount">' + v.machines.length + ' machine' + (v.machines.length > 1 ? 's' : '') + '</span>' +
+        '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>' +
+      '</div>' +
+      '<div class="vb">' +
+        '<div class="machines">' + v.machines.map(function(m){return '<span class="mchip">' + esc(m) + '</span>';}).join('') + '</div>' +
+        '<div class="vmeta">' + cveHtml + '</div>' +
+        payload +
+      '</div>';
+    list.appendChild(el);
+  }
+
+  document.getElementById('up').style.display = 'none';
+  document.getElementById('res').style.display = 'block';
+}
+
+function download() {
+  if (!STATE) return;
+  const files = [];
+  for (const v of STATE.filter(function(x){return x.rem && x.rem.type==='winrm';}))
+    files.push({ name: 'winrm/remediation_' + safeName(v.title) + '.ps1', content: genPS1(v) });
+  const gpo = genGPO(STATE);
+  if (gpo) files.push({ name: 'gpo/gpo_recommendations.txt', content: gpo });
+  files.push({ name: 'rapport_synthese.txt', content: genSummary(STATE) });
+  if (!files.length) { alert('Aucun fichier a generer.'); return; }
+  const zip = createZIP(files);
+  const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'remediations_' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '.zip';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ── FILE HANDLING ─────────────────────────────────────────────────────────────
+async function handle(file) {
+  hideErr();
+  const dropEl = document.getElementById('drop');
+  const procEl = document.getElementById('proc');
+  dropEl.style.display = 'none';
+  procEl.style.display = 'block';
+  try {
+    let rows;
+    if (/\.xlsx$/i.test(file.name)) {
+      if (typeof DecompressionStream === 'undefined')
+        throw new Error('DecompressionStream non disponible dans ce navigateur. Convertir le fichier en CSV.');
+      rows = await parseXLSX(await file.arrayBuffer());
+    } else {
+      let text;
+      try { text = await file.text(); }
+      catch(e) {
+        text = await new Promise(function(ok, ko) {
+          const r = new FileReader();
+          r.onload = function(e) { ok(e.target.result); };
+          r.onerror = ko;
+          r.readAsText(file, 'utf-8');
+        });
+      }
+      rows = parseCSV(text);
+    }
+    if (!rows.length) throw new Error('Aucune ligne valide trouvee. Verifier le format et les colonnes obligatoires (agent_name, title).');
+    procEl.style.display = 'none';
+    render(processRows(rows));
+  } catch(e) {
+    procEl.style.display = 'none';
+    dropEl.style.display = '';
+    showErr(e.message || String(e));
+  }
+}
+
+// ── EVENTS ────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', function() {
+  const dropEl = document.getElementById('drop');
+  const fi = document.getElementById('fi');
+
+  dropEl.addEventListener('dragover', function(e) { e.preventDefault(); dropEl.classList.add('over'); });
+  dropEl.addEventListener('dragleave', function(e) { if (!dropEl.contains(e.relatedTarget)) dropEl.classList.remove('over'); });
+  dropEl.addEventListener('drop', function(e) {
+    e.preventDefault(); dropEl.classList.remove('over');
+    const f = e.dataTransfer.files[0]; if (f) handle(f);
+  });
+
+  fi.addEventListener('change', function(e) {
+    const f = e.target.files[0]; if (f) handle(f);
+  });
+
+  document.getElementById('browseLink').addEventListener('click', function(e) {
+    e.stopPropagation(); fi.click();
+  });
+
+  document.getElementById('dlBtn').addEventListener('click', download);
+
+  document.getElementById('resetBtn').addEventListener('click', function() {
+    STATE = null; fi.value = '';
+    document.getElementById('res').style.display = 'none';
+    document.getElementById('up').style.display = '';
+    document.getElementById('drop').style.display = '';
+    document.getElementById('proc').style.display = 'none';
+    hideErr();
+  });
+
+  console.log('[Win-Vuln-Remediator] Pret — ' + Object.keys(KB).length + ' entrees KB.');
+});
+</script>
+
+</body>
+</html>
