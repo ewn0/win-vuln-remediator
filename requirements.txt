@@ -1,3 +1,3 @@
 # Win-Vuln-Remediator — dépendances
-# Aucune dépendance externe : le script utilise uniquement la bibliothèque standard Python.
 # Python >= 3.9 requis.
+openpyxl>=3.1.5
