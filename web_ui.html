@@ -19,7 +19,7 @@ html,body{height:100%;background:var(--bg);color:var(--txt);font-family:var(--sa
 /* HEADER */
 .hd{background:var(--s1);border-bottom:1px solid var(--bd);padding:14px 32px;display:flex;align-items:center;gap:14px;flex-shrink:0}
 .hd-brand{display:flex;align-items:center;gap:10px}
-.hd-logo{height:30px;width:auto;flex-shrink:0;display:block}
+.hd-logo{width:28px;height:28px;color:var(--acc);flex-shrink:0}
 .hd-title{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--txt)}
 .hd-sub{font-family:var(--mono);font-size:11px;color:var(--mu);margin-top:1px}
 .hd-gap{flex:1}
@@ -58,8 +58,9 @@ main{flex:1;max-width:960px;margin:0 auto;width:100%;padding:32px 16px}
 
 /* STATS */
 #res{display:none}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
-@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:20px}
+@media(max-width:700px){.stats{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:400px){.stats{grid-template-columns:repeat(2,1fr)}}
 .stat{background:var(--s1);border:1px solid var(--bd);border-radius:8px;padding:16px 14px}
 .stat-n{font-family:var(--mono);font-size:26px;font-weight:700;display:block;line-height:1;margin-bottom:5px;font-variant-numeric:tabular-nums}
 .stat-l{font-family:var(--mono);font-size:10px;color:var(--mu);letter-spacing:.06em;text-transform:uppercase}
@@ -109,7 +110,9 @@ footer{border-top:1px solid var(--bd);padding:16px 32px;text-align:center;font-f
 <div class="shell">
 <header class="hd">
   <div class="hd-brand">
-    <img class="hd-logo" src="data:image/webp;base64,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" alt="Logo">
+    <svg class="hd-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.955 11.955 0 003 12c0 4.592 2.592 8.584 6.42 10.5M12 2.964C8.168 4.13 5.25 7.768 5.25 12c0 4.232 2.918 7.87 6.75 9.036"/>
+    </svg>
     <div>
       <div class="hd-title">Win-Vuln-Remediator</div>
       <div class="hd-sub">Blue Team // Remediation Engine</div>
@@ -145,10 +148,11 @@ footer{border-top:1px solid var(--bd);padding:16px 32px;text-align:center;font-f
 
   <section id="res">
     <div class="stats">
-      <div class="stat"><span class="stat-n" id="sn-tot">0</span><span class="stat-l">Vulnérabilités</span></div>
+      <div class="stat"><span class="stat-n" id="sn-tot">0</span><span class="stat-l">Logiciels</span></div>
       <div class="stat"><span class="stat-n n-ok" id="sn-cov">0</span><span class="stat-l">Couvertes</span></div>
       <div class="stat"><span class="stat-n n-warn" id="sn-unc">0</span><span class="stat-l">Non couvertes</span></div>
       <div class="stat"><span class="stat-n n-blue" id="sn-mac">0</span><span class="stat-l">Machines</span></div>
+      <div class="stat"><span class="stat-n" id="sn-cve" style="color:var(--mu)">0</span><span class="stat-l">CVEs</span></div>
     </div>
     <div class="act-bar">
       <button class="btn btn-p" id="dlBtn">
@@ -193,7 +197,7 @@ const SYNONYMES = {
                         'plugin name','plugin_name','plugin','vuln','vuln name','vuln_name',
                         'finding','risk name','software','application','app','name','nom'],
   description:         ['description','desc','synopsis','details','plugin text','solution','info'],
-  severity:            ['severity','severite','svrit','classification','criticite',
+  severity:            ['severity','severite','svrit','criticite',
                         'risk','risque','niveau','criticality','priority','cvss','cvss score',
                         'cvss_score','score','score cvss'],
   detection_time:      ['detection_time','detecte le','detection','dtect le','first seen',
@@ -536,16 +540,18 @@ function processRows(rows) {
     if (!map.has(title)) {
       const [k, r] = findRemediation(title, cve, desc);
       const sev = normSev(row.severity);
-      map.set(title, { machines: new Set(), cve: cve, severity: sev, sevRank: SEV_RANK[nrm(sev)] || 0, key: k, rem: r });
+      map.set(title, { machines: new Set(), cves: new Set(), cve: cve, severity: sev, sevRank: SEV_RANK[nrm(sev)] || 0, key: k, rem: r });
     }
     const v = map.get(title);
     v.machines.add(machine);
+    // Collect all individual CVEs (may be comma-separated)
+    if (cve) { cve.split(',').map(function(c){return c.trim();}).filter(Boolean).forEach(function(c){v.cves.add(c);}); }
     const sev = normSev(row.severity), rank = SEV_RANK[nrm(sev)] || 0;
     if (rank > v.sevRank) { v.sevRank = rank; v.severity = sev; }
     if (cve && !v.cve) v.cve = cve;
   }
   return Array.from(map.entries())
-    .map(function([title, d]) { return Object.assign({ title: title }, d, { machines: Array.from(d.machines).sort() }); })
+    .map(function([title, d]) { return Object.assign({ title: title }, d, { machines: Array.from(d.machines).sort(), cveCount: d.cves.size }); })
     .sort(function(a, b) { return b.sevRank - a.sevRank || (b.key ? 1 : 0) - (a.key ? 1 : 0); });
 }
 
@@ -660,11 +666,13 @@ function render(results) {
   STATE = results;
   const cov = results.filter(function(v){return v.key;}), unc = results.filter(function(v){return !v.key;});
   const mac = new Set(results.reduce(function(a,v){return a.concat(v.machines);},[]));
+  const totalCVEs = results.reduce(function(s,v){return s + (v.cveCount||0);}, 0);
 
   document.getElementById('sn-tot').textContent = results.length;
   document.getElementById('sn-cov').textContent = cov.length;
   document.getElementById('sn-unc').textContent = unc.length;
   document.getElementById('sn-mac').textContent = mac.size;
+  document.getElementById('sn-cve').textContent = totalCVEs;
 
   const list = document.getElementById('vlist');
   list.innerHTML = '';
@@ -682,7 +690,7 @@ function render(results) {
         '<span class="sev s-' + sc + '">' + sevLbl(v.severity) + '</span>' +
         '<span class="vtype ' + tc + '">' + tl + '</span>' +
         '<span class="vtitle" title="' + esc(v.title) + '">' + esc(v.title) + '</span>' +
-        '<span class="vmcount">' + v.machines.length + ' machine' + (v.machines.length > 1 ? 's' : '') + '</span>' +
+        '<span class="vmcount">' + (v.cveCount ? v.cveCount + ' CVE' + (v.cveCount > 1 ? 's' : '') + ' · ' : '') + v.machines.length + ' machine' + (v.machines.length > 1 ? 's' : '') + '</span>' +
         '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>' +
       '</div>' +
       '<div class="vb">' +
