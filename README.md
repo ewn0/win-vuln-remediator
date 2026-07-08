@@ -57,22 +57,29 @@ Les scripts `.ps1` sont générés dans `output_remediations/` (ou `--output`).
 
 ---
 
-## Utiliser les scripts générés
+## Déployer une remédiation (guide pas-à-pas)
 
-### Scripts WinRM (`.ps1`)
+La Web UI intègre un guide de déploiement directement dans l'interface — aucun outil supplémentaire à installer.
 
-À exécuter depuis un **poste d'administration** avec droits Domain Admin.  
-WinRM doit être activé sur les machines cibles.
+1. Une fois le fichier SIEM traité, un bandeau **« Avant de déployer un script WinRM »** rappelle les 3 prérequis (droits admin, WinRM activé sur les cibles, PowerShell lancé en administrateur).
+2. Ouvrir une carte de vulnérabilité de type `WINRM` : elle affiche le script complet, prêt à l'emploi, avec un bouton **Copier**.
+3. Coller le script dans une fenêtre **PowerShell ouverte en administrateur** sur le poste de gestion, et appuyer sur Entrée.
+
+Le script généré n'exécute rien à l'aveugle — il suit toujours 3 étapes automatiques :
+
+1. **Vérification** — teste la connectivité WinRM (`Test-WSMan`) sur chaque machine ciblée et écarte celles qui sont injoignables.
+2. **Confirmation** — affiche la liste des machines réellement joignables et attend que l'opérateur tape `OUI` avant d'agir.
+3. **Exécution + journal** — applique le correctif machine par machine, affiche un tableau récapitulatif OK / ÉCHEC, et écrit un fichier de log (`deploiement_<vuln>_<horodatage>.log`) dans le dossier courant.
+
+Les recommandations **GPO** (type `GPO`) ne sont pas automatisables à distance : la carte affiche la marche à suivre (chemin GPO ou clé de registre) avec son propre bouton **Copier**, à appliquer manuellement via `gpedit.msc` / GPMC / SCCM / Intune.
+
+### Scripts WinRM générés (CLI ou ZIP téléchargé)
+
+Le CLI Python et le bouton « Télécharger .zip » produisent les mêmes scripts `.ps1` auto-suffisants (vérification + confirmation + journal inclus) :
 
 ```powershell
-# Activer WinRM sur les cibles (si pas déjà fait, via GPO ou manuellement)
-Enable-PSRemoting -Force
-
-# Lancer le script généré
 .\winrm\remediation_printnightmare.ps1
 ```
-
-Le script se connecte à chaque machine de la liste via `Invoke-Command` et applique le correctif.
 
 ### Recommandations GPO (`.txt`)
 
@@ -146,7 +153,6 @@ KNOWLEDGE_BASE["NomCle"] = {
 # Win-Vuln-Remediator -- Script genere automatiquement
 # Vulnerabilite : PrintNightmare - Spooler Service Enabled
 # CVE           : CVE-2021-34527
-# Severite      : Critical
 # Cibles        : 3 machine(s)
 
 $Cibles = @(
@@ -155,13 +161,35 @@ $Cibles = @(
     "PC-DEV03"
 )
 
+# --- Étape 1/3 : vérification de la connectivité WinRM --------------------
+$Joignables = @()
+foreach ($m in $Cibles) {
+    if (Test-WSMan -ComputerName $m -ErrorAction SilentlyContinue) { $Joignables += $m }
+    else { Write-Warning "[HORS LIGNE] $m injoignable via WinRM — ignoré." }
+}
+if ($Joignables.Count -eq 0) { Write-Host "Aucune machine joignable — arrêt." -ForegroundColor Red; exit 1 }
+
+# --- Étape 2/3 : confirmation ----------------------------------------------
+Write-Host "Cibles : $($Joignables -join ', ')" -ForegroundColor Yellow
+$Confirmation = Read-Host "Taper OUI pour lancer la remédiation sur $($Joignables.Count) machine(s)"
+if ($Confirmation -ne 'OUI') { Write-Host "Annulé." -ForegroundColor Red; exit 0 }
+
+# --- Étape 3/3 : exécution + journal ----------------------------------------
 $ScriptBlock = {
     Stop-Service -Name Spooler -Force -ErrorAction SilentlyContinue
     Set-Service  -Name Spooler -StartupType Disabled
-    Write-Host "[OK] Service Spooler desactive sur $env:COMPUTERNAME" -ForegroundColor Green
+    Write-Host "[OK] Service Spooler désactivé sur $env:COMPUTERNAME" -ForegroundColor Green
 }
 
-Invoke-Command -ComputerName $Cibles -ScriptBlock $ScriptBlock -ErrorAction Continue
+$Resultats = foreach ($m in $Joignables) {
+    try {
+        Invoke-Command -ComputerName $m -ScriptBlock $ScriptBlock -ErrorAction Stop
+        [PSCustomObject]@{ Machine = $m; Statut = 'OK' }
+    } catch {
+        [PSCustomObject]@{ Machine = $m; Statut = 'ÉCHEC' }
+    }
+}
+$Resultats | Format-Table -AutoSize
 ```
 
 ---

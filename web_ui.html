@@ -105,8 +105,24 @@ main{flex:1;max-width:960px;margin:0 auto;width:100%;padding:32px 16px}
 .machines{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
 .mchip{font-family:var(--mono);font-size:11px;padding:2px 7px;background:var(--s2);border:1px solid var(--bd);color:var(--txt)}
 .vmeta{font-family:var(--mono);font-size:11px;color:var(--mu);margin-bottom:10px}
-.code{background:#050309;border:1px solid var(--bd);padding:12px;font-family:var(--mono);font-size:11px;line-height:1.6;white-space:pre;overflow:auto;color:#cfc6de;max-height:180px}
+.code{background:#050309;border:1px solid var(--bd);border-top:none;padding:12px;font-family:var(--mono);font-size:11px;line-height:1.6;white-space:pre;overflow:auto;color:#cfc6de;max-height:260px}
 .nocov{font-family:var(--mono);font-size:11px;color:var(--crit);margin-top:8px;padding:8px;background:rgba(229,83,75,.06);border:1px solid rgba(229,83,75,.2)}
+
+/* DEPLOY GUIDE */
+.deploy-steps{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;padding:10px 12px;background:rgba(255,255,255,.03);border:1px solid var(--bd);font-family:var(--mono);font-size:11px;color:var(--mu)}
+.deploy-steps b{color:var(--txt);font-weight:700}
+.deploy-steps code{background:var(--s2);padding:1px 5px;color:var(--med);border:1px solid var(--bd)}
+.code-box{margin-top:2px}
+.code-hd{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:var(--s2);border:1px solid var(--bd);font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.copy-btn{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:4px 10px;border:1px solid var(--bd);background:transparent;color:var(--txt);cursor:pointer;transition:all .15s}
+.copy-btn:hover{border-color:#fff;background:rgba(255,255,255,.08)}
+.copy-btn.copy-ok{border-color:var(--med);color:var(--med)}
+
+/* GUIDE PANEL */
+#deployGuide{margin-bottom:20px;border-color:rgba(210,153,34,.4)}
+#deployGuide summary{color:var(--high)}
+.guide-body{padding:14px 16px;font-family:var(--mono);font-size:12px;line-height:1.9;color:var(--txt);background:var(--s1)}
+.guide-body code{background:var(--s2);padding:1px 5px;border:1px solid var(--bd);color:var(--med)}
 
 footer{border-top:1px solid var(--bd);padding:18px 32px;text-align:center;font-family:var(--mono);font-size:10px;color:var(--mu);letter-spacing:.24em;text-transform:uppercase;flex-shrink:0}
 
@@ -210,6 +226,16 @@ footer{border-top:1px solid var(--bd);padding:18px 32px;text-align:center;font-f
       <div class="stat"><span class="stat-n n-blue" id="sn-mac">0</span><span class="stat-l">Machines</span></div>
       <div class="stat"><span class="stat-n" id="sn-cve" style="color:var(--mu)">0</span><span class="stat-l">CVEs</span></div>
     </div>
+    <details class="fmt-help" id="deployGuide" open>
+      <summary>⚠ Avant de déployer un script WinRM</summary>
+      <div class="guide-body">
+        <b>1. Droits</b> — être connecté avec un compte ayant les droits d'administration sur les postes cibles.<br>
+        <b>2. WinRM actif</b> — le service WinRM doit être activé sur les postes cibles (<code>Enable-PSRemoting -Force</code>, en général déjà fait via GPO).<br>
+        <b>3. PowerShell en administrateur</b> — clic droit sur PowerShell → « Exécuter en tant qu'administrateur » avant de coller un script.<br>
+        <b>4. Une carte = une vulnérabilité</b> — testez d'abord sur une seule machine si vous n'êtes pas sûr·e de l'impact.<br><br>
+        Chaque script ci-dessous teste automatiquement la connexion à chaque machine, affiche ce qu'il va faire, puis <b>attend que vous tapiez <code>OUI</code></b> avant d'agir. Rien ne s'exécute sans confirmation.
+      </div>
+    </details>
     <div class="act-bar">
       <button class="btn btn-p" id="dlBtn">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -618,6 +644,7 @@ function genPS1(v) {
   const targets = v.machines.map(function(m) { return '    "' + m + '"'; }).join(',\n');
   let body = v.rem.payload.trim();
   if (!body.includes('\n')) body = '    ' + body;
+  const slug = safeName(v.title);
   return '# Win-Vuln-Remediator -- Script genere automatiquement\n' +
     '# Genere le    : ' + ts() + '\n' +
     '# Vulnerabilite : ' + v.title + '\n' +
@@ -625,8 +652,77 @@ function genPS1(v) {
     '# Severite      : ' + v.severity + '\n' +
     '# Cibles        : ' + v.machines.length + ' machine(s)\n\n' +
     '$Cibles = @(\n' + targets + '\n)\n\n' +
+    // Le corps est enveloppe dans "& { ... }" : si le script est colle directement
+    // dans une console PowerShell deja ouverte (plutot qu'execute comme fichier .ps1),
+    // un "exit" fermerait toute la fenetre. "return" dans un bloc invoque via "&"
+    // n'arrete que ce bloc, la console reste ouverte.
+    '& {\n' +
+    '# --- Etape 1/3 : verification de la connectivite WinRM --------------------\n' +
+    '# Un nom de machine peut resoudre vers plusieurs IP (VPN, VMware, Hyper-V...).\n' +
+    '# On teste chaque IP resolue et on retient celle qui repond reellement a WinRM,\n' +
+    '# plutot que de se fier a la premiere IP DNS venue.\n' +
+    'Write-Host "`n=== Verification de la connectivite WinRM ===" -ForegroundColor Cyan\n' +
+    '$Joignables   = @()\n' +
+    '$Injoignables = @()\n' +
+    'foreach ($m in $Cibles) {\n' +
+    '    $ipRetenue = $null\n' +
+    '    $ipsATester = @($m)\n' +
+    '    try {\n' +
+    '        $resolues = (Resolve-DnsName -Name $m -Type A -ErrorAction Stop).IPAddress\n' +
+    '        if ($resolues) { $ipsATester = @($resolues) }\n' +
+    '    } catch { }\n' +
+    '    foreach ($ip in $ipsATester) {\n' +
+    '        if (Test-WSMan -ComputerName $ip -ErrorAction SilentlyContinue) {\n' +
+    '            $ipRetenue = $ip\n' +
+    '            break\n' +
+    '        }\n' +
+    '    }\n' +
+    '    if ($ipRetenue) {\n' +
+    '        $Joignables += [PSCustomObject]@{ Nom = $m; IP = $ipRetenue }\n' +
+    '    } else {\n' +
+    '        $Injoignables += $m\n' +
+    '        Write-Warning "[HORS LIGNE] $m injoignable via WinRM (toutes les IP resolues testees) -- ignore."\n' +
+    '    }\n' +
+    '}\n' +
+    'if ($Injoignables.Count -gt 0) {\n' +
+    '    Write-Host "$($Injoignables.Count) machine(s) injoignable(s) : $($Injoignables -join \', \')" -ForegroundColor Yellow\n' +
+    '}\n' +
+    'if ($Joignables.Count -eq 0) {\n' +
+    '    Write-Host "Aucune machine joignable -- arret du script." -ForegroundColor Red\n' +
+    '    return\n' +
+    '}\n\n' +
+    '# --- Etape 2/3 : confirmation ----------------------------------------------\n' +
+    'Write-Host "`n=== Remediation : ' + v.title.replace(/"/g, '`"') + ' ===" -ForegroundColor Cyan\n' +
+    'Write-Host "CVE     : ' + (v.cve || 'N/A').replace(/"/g, '`"') + '" -ForegroundColor DarkGray\n' +
+    'Write-Host "Cibles  : $($Joignables.Nom -join \', \')" -ForegroundColor Yellow\n' +
+    '$Confirmation = Read-Host "`nTaper OUI pour lancer la remediation sur $($Joignables.Count) machine(s)"\n' +
+    "if ($Confirmation -ne 'OUI') {\n" +
+    '    Write-Host "Annule par l\'utilisateur." -ForegroundColor Red\n' +
+    '    return\n' +
+    '}\n\n' +
+    '# --- Etape 3/3 : execution + journal -----------------------------------------\n' +
+    '# On execute via le NOM (pas l\'IP retenue a l\'etape 1) : Invoke-Command utilise\n' +
+    '# Kerberos par defaut, qui ne s\'authentifie pas sur une IP brute sans configurer\n' +
+    '# TrustedHosts (moins sur). Si l\'execution echoue alors que la machine a repondu\n' +
+    '# a l\'etape 1, c\'est un signal utile : le reseau/service est bon, mais l\'ecouteur\n' +
+    '# WinRM associe au nom de cette machine a un probleme de configuration a corriger.\n' +
+    '$LogFile = "deploiement_' + slug + '_$(Get-Date -Format \'yyyyMMdd_HHmmss\').log"\n' +
+    'Start-Transcript -Path $LogFile -Append | Out-Null\n\n' +
     '$ScriptBlock = {\n' + body + '\n}\n\n' +
-    'Invoke-Command -ComputerName $Cibles -ScriptBlock $ScriptBlock -ErrorAction Continue\n';
+    '$Resultats = foreach ($cible in $Joignables) {\n' +
+    '    try {\n' +
+    '        Invoke-Command -ComputerName $cible.Nom -ScriptBlock $ScriptBlock -ErrorAction Stop\n' +
+    "        [PSCustomObject]@{ Machine = $cible.Nom; Statut = 'OK' }\n" +
+    '    } catch {\n' +
+    '        Write-Warning "[ECHEC] $($cible.Nom) : $($_.Exception.Message)"\n' +
+    "        [PSCustomObject]@{ Machine = $cible.Nom; Statut = 'ECHEC' }\n" +
+    '    }\n' +
+    '}\n\n' +
+    'Write-Host "`n=== Resume ===" -ForegroundColor Cyan\n' +
+    '$Resultats | Format-Table -AutoSize | Out-String | Write-Host\n\n' +
+    'Stop-Transcript | Out-Null\n' +
+    'Write-Host "Journal complet : $LogFile" -ForegroundColor DarkGray\n' +
+    '}\n';
 }
 
 function genGPO(vulns) {
@@ -736,7 +832,27 @@ function render(results) {
     const sc = sevCss(v.severity);
     const tl = v.rem ? v.rem.type.toUpperCase() : 'N/A';
     const tc = v.rem ? 't-' + v.rem.type : 't-none';
-    const payload = v.rem ? '<pre class="code">' + esc(v.rem.payload) + '</pre>' : '<div class="nocov">Vulnerabilite non couverte par la KB — action manuelle requise.</div>';
+    let payload;
+    if (v.rem && v.rem.type === 'winrm') {
+      payload =
+        '<div class="deploy-steps">' +
+          '<div><b>① Copier</b> le script ci-dessous</div>' +
+          '<div><b>② Coller</b> dans PowerShell lancé <b>en tant qu\'administrateur</b> sur le poste de gestion, puis Entrée</div>' +
+          '<div><b>③ Lire</b> le résultat du test de connexion, puis taper <code>OUI</code> pour confirmer et lancer la remédiation</div>' +
+        '</div>' +
+        '<div class="code-box">' +
+          '<div class="code-hd"><span>Script de déploiement WinRM (prêt à copier-coller)</span><button class="copy-btn" type="button">Copier</button></div>' +
+          '<pre class="code">' + esc(genPS1(v)) + '</pre>' +
+        '</div>';
+    } else if (v.rem) {
+      payload =
+        '<div class="code-box">' +
+          '<div class="code-hd"><span>Actions à appliquer manuellement (GPO / registre)</span><button class="copy-btn" type="button">Copier</button></div>' +
+          '<pre class="code">' + esc(v.rem.payload) + '</pre>' +
+        '</div>';
+    } else {
+      payload = '<div class="nocov">Vulnerabilite non couverte par la KB — action manuelle requise.</div>';
+    }
     const cveHtml = v.cve ? '<span>CVE : ' + esc(v.cve.slice(0,100)) + '</span>' : '';
 
     const el = document.createElement('div');
@@ -759,6 +875,31 @@ function render(results) {
 
   document.getElementById('up').style.display = 'none';
   document.getElementById('res').style.display = 'block';
+}
+
+// ── COPY TO CLIPBOARD ────────────────────────────────────────────────────────
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  done(ok);
+}
+
+function copyText(text, btn) {
+  function done(ok) {
+    const orig = btn.textContent;
+    btn.textContent = ok ? 'Copié !' : 'Erreur';
+    btn.classList.toggle('copy-ok', ok);
+    setTimeout(function() { btn.textContent = orig; btn.classList.remove('copy-ok'); }, 1500);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() { done(true); }, function() { fallbackCopy(text, done); });
+  } else {
+    fallbackCopy(text, done);
+  }
 }
 
 function download() {
@@ -836,6 +977,14 @@ window.addEventListener('DOMContentLoaded', function() {
   });
 
   document.getElementById('dlBtn').addEventListener('click', download);
+
+  document.getElementById('vlist').addEventListener('click', function(e) {
+    const btn = e.target.closest('.copy-btn');
+    if (!btn) return;
+    e.stopPropagation();
+    const pre = btn.closest('.code-box').querySelector('.code');
+    if (pre) copyText(pre.textContent, btn);
+  });
 
   document.getElementById('resetBtn').addEventListener('click', function() {
     STATE = null; fi.value = '';

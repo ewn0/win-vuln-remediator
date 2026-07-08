@@ -829,7 +829,9 @@ class VulnRemediator:
         chemin  = os.path.join(self.output_dir, nom)
         cibles  = ",\n    ".join(f'"{m}"' for m in machines)
         horodat = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        contenu = (
+        slug    = normaliser_nom_fichier(cle_kb)
+
+        entete = (
             f"# {'=' * 73}\n"
             f"# Win-Vuln-Remediator — Script généré automatiquement\n"
             f"# Vulnérabilité : {titre}\n"
@@ -838,11 +840,98 @@ class VulnRemediator:
             f"# Cibles        : {len(machines)} machine(s)\n"
             f"# {'=' * 73}\n\n"
             f"$Cibles = @(\n    {cibles}\n)\n\n"
-            f"$ScriptBlock = {{\n{payload}\n}}\n\n"
-            f'Write-Host "=== Remédiation : {titre} ===" -ForegroundColor Cyan\n'
-            f'Write-Host "Cibles : $($Cibles -join \', \')" -ForegroundColor Yellow\n\n'
-            f"Invoke-Command -ComputerName $Cibles -ScriptBlock $ScriptBlock -ErrorAction Continue\n\n"
-            f'Write-Host "=== Terminé ===" -ForegroundColor Cyan\n'
+        )
+
+        # Tout le corps est enveloppé dans "& { ... }" : si ce script est collé
+        # directement dans une console PowerShell déjà ouverte (plutôt qu'exécuté
+        # en tant que fichier .ps1), un "exit" fermerait toute la fenêtre. "return"
+        # à l'intérieur d'un bloc de script invoqué via "&" n'arrête que ce bloc.
+        ouverture_bloc = "& {\n"
+        fermeture_bloc = "}\n"
+
+        verification = (
+            "# --- Étape 1/3 : vérification de la connectivité WinRM --------------------\n"
+            "# Un nom de machine peut resoudre vers plusieurs IP (VPN, VMware, Hyper-V...).\n"
+            "# On teste chaque IP resolue et on retient celle qui repond reellement a WinRM,\n"
+            "# plutot que de se fier a la premiere IP DNS venue.\n"
+            'Write-Host "`n=== Vérification de la connectivité WinRM ===" -ForegroundColor Cyan\n'
+            "$Joignables   = @()\n"
+            "$Injoignables = @()\n"
+            "foreach ($m in $Cibles) {\n"
+            "    $ipRetenue = $null\n"
+            "    $ipsATester = @($m)\n"
+            "    try {\n"
+            "        $resolues = (Resolve-DnsName -Name $m -Type A -ErrorAction Stop).IPAddress\n"
+            "        if ($resolues) { $ipsATester = @($resolues) }\n"
+            "    } catch { }\n"
+            "    foreach ($ip in $ipsATester) {\n"
+            "        if (Test-WSMan -ComputerName $ip -ErrorAction SilentlyContinue) {\n"
+            "            $ipRetenue = $ip\n"
+            "            break\n"
+            "        }\n"
+            "    }\n"
+            "    if ($ipRetenue) {\n"
+            "        $Joignables += [PSCustomObject]@{ Nom = $m; IP = $ipRetenue }\n"
+            "    } else {\n"
+            "        $Injoignables += $m\n"
+            '        Write-Warning "[HORS LIGNE] $m injoignable via WinRM (toutes les IP resolues testees) — ignoré."\n'
+            "    }\n"
+            "}\n"
+            "if ($Injoignables.Count -gt 0) {\n"
+            "    Write-Host \"$($Injoignables.Count) machine(s) injoignable(s) : $($Injoignables -join ', ')\" -ForegroundColor Yellow\n"
+            "}\n"
+            "if ($Joignables.Count -eq 0) {\n"
+            '    Write-Host "Aucune machine joignable — arrêt du script." -ForegroundColor Red\n'
+            "    return\n"
+            "}\n\n"
+        )
+
+        confirmation = (
+            "# --- Étape 2/3 : confirmation ----------------------------------------------\n"
+            f'Write-Host "`n=== Remédiation : {titre} ===" -ForegroundColor Cyan\n'
+            f'Write-Host "CVE     : {cve or "N/A"}" -ForegroundColor DarkGray\n'
+            "Write-Host \"Cibles  : $($Joignables.Nom -join ', ')\" -ForegroundColor Yellow\n"
+            '$Confirmation = Read-Host "`nTaper OUI pour lancer la remédiation sur $($Joignables.Count) machine(s)"\n'
+            "if ($Confirmation -ne 'OUI') {\n"
+            "    Write-Host \"Annulé par l'utilisateur.\" -ForegroundColor Red\n"
+            "    return\n"
+            "}\n\n"
+        )
+
+        execution = (
+            "# --- Étape 3/3 : exécution + journal -----------------------------------------\n"
+            "# On exécute via le NOM (pas l'IP retenue à l'étape 1) : Invoke-Command utilise\n"
+            "# Kerberos par défaut, qui ne s'authentifie pas sur une IP brute sans configurer\n"
+            "# TrustedHosts (moins sûr). Si l'exécution échoue alors que la machine a répondu\n"
+            "# à l'étape 1, c'est un signal utile : le réseau/service est bon, mais l'écouteur\n"
+            "# WinRM associé au nom de cette machine a un problème de configuration à corriger.\n"
+            f"$LogFile = \"deploiement_{slug}_$(Get-Date -Format 'yyyyMMdd_HHmmss').log\"\n"
+            "Start-Transcript -Path $LogFile -Append | Out-Null\n\n"
+            "$ScriptBlock = {\n"
+            f"{payload}\n"
+            "}\n\n"
+            "$Resultats = foreach ($cible in $Joignables) {\n"
+            "    try {\n"
+            "        Invoke-Command -ComputerName $cible.Nom -ScriptBlock $ScriptBlock -ErrorAction Stop\n"
+            "        [PSCustomObject]@{ Machine = $cible.Nom; Statut = 'OK' }\n"
+            "    } catch {\n"
+            '        Write-Warning "[ÉCHEC] $($cible.Nom) : $($_.Exception.Message)"\n'
+            "        [PSCustomObject]@{ Machine = $cible.Nom; Statut = 'ÉCHEC' }\n"
+            "    }\n"
+            "}\n\n"
+            'Write-Host "`n=== Résumé ===" -ForegroundColor Cyan\n'
+            "$Resultats | Format-Table -AutoSize | Out-String | Write-Host\n\n"
+            "Stop-Transcript | Out-Null\n"
+            'Write-Host "Journal complet : $LogFile" -ForegroundColor DarkGray\n'
+        )
+
+        contenu = (
+            entete
+            + ouverture_bloc
+            + verification
+            + confirmation
+            + execution
+            + fermeture_bloc
         )
         if self.dry_run:
             logger.info(f"[DRY-RUN] PS1 : {chemin}  ({len(machines)} machine(s))")
