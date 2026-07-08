@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
@@ -109,6 +109,22 @@ main{flex:1;max-width:960px;margin:0 auto;width:100%;padding:32px 16px}
 .nocov{font-family:var(--mono);font-size:11px;color:var(--crit);margin-top:8px;padding:8px;background:rgba(229,83,75,.06);border:1px solid rgba(229,83,75,.2)}
 
 footer{border-top:1px solid var(--bd);padding:18px 32px;text-align:center;font-family:var(--mono);font-size:10px;color:var(--mu);letter-spacing:.24em;text-transform:uppercase;flex-shrink:0}
+
+/* FORMAT HELP */
+.fmt-help{margin-top:12px;border:1px solid var(--bd);overflow:hidden;font-size:12px}
+.fmt-help summary{display:flex;align-items:center;gap:8px;padding:9px 14px;cursor:pointer;background:var(--s1);color:var(--txt);font-weight:600;font-size:11px;letter-spacing:.05em;text-transform:uppercase;list-style:none;user-select:none}
+.fmt-help summary::-webkit-details-marker{display:none}
+.fmt-help summary::after{content:'▸';margin-left:auto;font-size:10px;transition:transform .2s}
+.fmt-help[open] summary::after{transform:rotate(90deg)}
+.fmt-help summary:hover{background:var(--s2)}
+.fmt-tbl{width:100%;border-collapse:collapse;background:var(--s1)}
+.fmt-tbl tr{border-top:1px solid var(--bd)}
+.fmt-tbl tr:first-child{border-top:none}
+.fc-name{font-family:var(--mono);font-weight:600;color:var(--txt);padding:6px 12px 6px 14px;white-space:nowrap;vertical-align:top}
+.fc-syn{color:var(--mu);padding:6px 12px;font-family:var(--mono);font-size:11px;vertical-align:top}
+.fc-req{padding:6px 14px 6px 0;text-align:right;vertical-align:top;white-space:nowrap}
+.req-badge{font-family:var(--mono);font-size:9px;font-weight:700;padding:1px 5px;background:rgba(229,83,75,.1);color:var(--crit);border:1px solid rgba(229,83,75,.3);text-transform:uppercase}
+
 @media(prefers-reduced-motion:reduce){*{animation-duration:0s!important;transition-duration:0s!important}}
 </style>
 
@@ -144,6 +160,41 @@ footer{border-top:1px solid var(--bd);padding:18px 32px;text-align:center;font-f
         </div>
       </div>
     </div>
+    <details class="fmt-help">
+      <summary>Format du fichier attendu</summary>
+      <table class="fmt-tbl">
+        <tr>
+          <td class="fc-name">Machine cible</td>
+          <td class="fc-syn">agent_name · hostname · host · computer · asset name · dns · netbios · ip</td>
+          <td class="fc-req"><span class="req-badge">requis</span></td>
+        </tr>
+        <tr>
+          <td class="fc-name">Vulnérabilité</td>
+          <td class="fc-syn">title · vulnerability · plugin name · software · application · name</td>
+          <td class="fc-req"><span class="req-badge">requis</span></td>
+        </tr>
+        <tr>
+          <td class="fc-name">CVE</td>
+          <td class="fc-syn">cve · cve id · cve_id · external_references · references</td>
+          <td class="fc-req"></td>
+        </tr>
+        <tr>
+          <td class="fc-name">Sévérité</td>
+          <td class="fc-syn">severity · risk · cvss · cvss score · criticite · priority</td>
+          <td class="fc-req"></td>
+        </tr>
+        <tr>
+          <td class="fc-name">Description</td>
+          <td class="fc-syn">description · synopsis · details · plugin text</td>
+          <td class="fc-req"></td>
+        </tr>
+        <tr>
+          <td class="fc-name">Entreprise</td>
+          <td class="fc-syn">company_name · tenant · org · organization</td>
+          <td class="fc-req"></td>
+        </tr>
+      </table>
+    </details>
     <div id="err-box"></div>
     <div id="proc">
       <div class="spin"></div>
